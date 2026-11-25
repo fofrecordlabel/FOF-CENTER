@@ -25,12 +25,13 @@ import {
   getTodo,
   getTakedown,
   getTrack,
-  getVault,
   listTemplates,
   linkPerson,
   logActivity,
   removeArtist,
   removeRelease,
+  forgetSmmOrder,
+  watchSmmOrder,
   syncListeners,
   touchArtist,
   unlinkPerson,
@@ -40,7 +41,7 @@ import { reminderMinutes } from "@/lib/checklist";
 import { POST_SLOTS } from "@/lib/posts";
 import { codesMatch, deskToken } from "@/lib/gate";
 import { today } from "@/lib/format";
-import { CAMPAIGN_STATUSES, CONTACT_KINDS, DEAL_STATUSES, DEAL_TYPES, DISTRIBUTORS, EXPENSE_CATEGORIES, INFLUENCER_STATUSES, LOG_KINDS, PLATFORMS, PRIORITIES, PROJECT_KINDS, PROJECT_STATUSES, RELEASE_STATUSES, RELEASE_TYPES, ROLES, ROYALTY_SOURCES, SPLIT_ROLES, STAGES, STORES, VAULT_CATEGORIES, labelFor, values } from "@/lib/labels";
+import { CAMPAIGN_STATUSES, CONTACT_KINDS, DEAL_STATUSES, DEAL_TYPES, DISTRIBUTORS, EXPENSE_CATEGORIES, INFLUENCER_STATUSES, LOG_KINDS, PLATFORMS, PRIORITIES, PROJECT_KINDS, PROJECT_STATUSES, RELEASE_STATUSES, RELEASE_TYPES, ROLES, ROYALTY_SOURCES, SPLIT_ROLES, STAGES, STORES, labelFor, values } from "@/lib/labels";
 import { day, dollars, flag, httpUrl, mediaUrl, oneOf, optFloat, optInt, parseDuration, percent, safePath, str } from "@/lib/parse";
 import { forgetMedia } from "@/lib/media";
 import { exec, insert, uid } from "@/lib/sql";
@@ -328,34 +329,6 @@ export async function deleteExpense(formData: FormData) {
   await run(next, async () => {
     await destroy("expenses", id);
   });
-}
-
-export async function updateVaultFile(formData: FormData) {
-  const id = str(formData, "id", 80);
-  const next = safePath(str(formData, "next"), id ? `/files/${id}` : "/files");
-  const title = str(formData, "title", 180);
-  if (!id || !title) go(next, "A file needs a name.");
-  const row = await getVault(id);
-  if (!row) go(next, "That file is not on the desk.");
-  const category = oneOf(str(formData, "category", 40), values(VAULT_CATEGORIES), "docs");
-  await run(next, async () => {
-    await writeRow("vault", id, { title, category, notes: str(formData, "notes", 500) });
-  });
-}
-
-export async function deleteVaultFile(formData: FormData) {
-  const id = str(formData, "id", 80);
-  const next = safePath(str(formData, "next"), "/files");
-  if (!id) return;
-  await run(next, async () => {
-    const row = await getVault(id);
-    if (!row) return;
-    await destroy("vault", id);
-    await forgetMedia(`/media/${id}`);
-    await logActivity(null, "File", `${row.title} removed.`);
-  });
-  revalidatePath("/files");
-  redirect(next);
 }
 
 export async function updateTrack(formData: FormData) {
@@ -1181,6 +1154,24 @@ function influencerFields(formData: FormData, name: string) {
     kind: oneOf(str(formData, "kind", 40), values(CONTACT_KINDS), "influencer"),
     notes: str(formData, "notes", 4000),
   };
+}
+
+export async function watchSmmOrders(formData: FormData) {
+  const next = "/streaming";
+  const ids = [...new Set(String(formData.get("orders") ?? "").match(/\d{1,12}/g) ?? [])].slice(0, 100);
+  if (!ids.length) go(next, "Paste an order number from SMMFollows.");
+  const note = ids.length === 1 ? str(formData, "note", 180) : null;
+  await run(next, async () => {
+    for (const id of ids) await watchSmmOrder(id, note);
+  }, "Could not save that order.");
+}
+
+export async function forgetSmmOrderAction(formData: FormData) {
+  const id = str(formData, "id", 80);
+  if (!id) return;
+  await run("/streaming", async () => {
+    await forgetSmmOrder(id);
+  }, "Could not remove that order.");
 }
 
 async function logFields(formData: FormData, title: string) {

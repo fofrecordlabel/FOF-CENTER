@@ -123,6 +123,52 @@ export async function touchArtist(id: string) {
   await exec("UPDATE artists SET updated_at = ? WHERE id = ?", new Date().toISOString(), id);
 }
 
+export type SmmWatch = {
+  id: string;
+  panel_order: string;
+  note: string | null;
+  created_at: string;
+};
+
+const SMM_META = "smm_orders";
+
+export async function listSmmOrders() {
+  const row = await one<{ value: string }>("SELECT value FROM meta WHERE name = ?", SMM_META);
+  if (!row?.value) return [];
+  try {
+    const parsed = JSON.parse(row.value) as SmmWatch[];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item) => item && typeof item.panel_order === "string" && typeof item.id === "string");
+  } catch {
+    return [];
+  }
+}
+
+async function saveSmmOrders(rows: SmmWatch[]) {
+  await ready();
+  await query(
+    `INSERT INTO meta (name, value) VALUES (?, ?)
+     ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value`,
+    [SMM_META, JSON.stringify(rows)]
+  );
+}
+
+export async function watchSmmOrder(panelOrder: string, note: string | null) {
+  const rows = await listSmmOrders();
+  const existing = rows.find((row) => row.panel_order === panelOrder);
+  if (existing) {
+    if (note) existing.note = note;
+  } else {
+    rows.unshift({ id: uid(), panel_order: panelOrder, note, created_at: new Date().toISOString() });
+  }
+  await saveSmmOrders(rows);
+}
+
+export async function forgetSmmOrder(id: string) {
+  const rows = await listSmmOrders();
+  await saveSmmOrders(rows.filter((row) => row.id !== id));
+}
+
 export async function logActivity(artistId: string | null, action: string, detail: string) {
   await insert("activity", {
     id: uid(),
