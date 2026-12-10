@@ -227,7 +227,8 @@ export default async function DeskPage({ searchParams }: { searchParams: Promise
                 <strong>{release.title}</strong>
                 <span>
                   {release.artist_name} · {labelFor(RELEASE_STATUSES, release.status)}
-                  {release.release_date ? ` · ${prettyDate(release.release_date)}` : ""}
+                  {release.original_release_date ? ` · original ${prettyDate(release.original_release_date)}` : ""}
+                  {release.release_date ? ` · street ${prettyDate(release.release_date)}` : ""}
                 </span>
               </div>
               <Pill tone={statusTone(release.status)}>{labelFor(RELEASE_STATUSES, release.status)}</Pill>

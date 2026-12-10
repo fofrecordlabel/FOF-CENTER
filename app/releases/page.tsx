@@ -3,9 +3,9 @@ import { ReleaseForm } from "@/components/RecordForms";
 import { ReleasePlay } from "@/components/ReleasePlay";
 import { MasterAdd } from "@/components/SongMedia";
 import { DistributorPick, ReleaseStatus } from "@/components/ReleaseMarks";
-import { Banner, Mono, PageHeader } from "@/components/ui";
+import { Banner, Mono, PageHeader, ReleaseDates } from "@/components/ui";
 import { listArtists, listReleaseChecks, listReleaseMasters, listReleaseViews } from "@/lib/db";
-import { money, prettyDate } from "@/lib/format";
+import { money } from "@/lib/format";
 import { RELEASE_STATUSES, RELEASE_TYPES, labelFor, statusTone } from "@/lib/labels";
 
 export const metadata = { title: "Releases" };
@@ -36,7 +36,7 @@ export default async function ReleasesPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHeader kicker="Release schedule" title="Releases" lede="Singles, EPs, and albums. Street date, catalog number, and who it belongs to." />
+      <PageHeader kicker="Release schedule" title="Releases" lede="Singles, EPs, and albums. Original date, street date, catalog number, and who it belongs to." />
       <Banner message={error} />
       <div className="filters">
         <Link className={current === "all" ? "pill acid on" : "pill"} href="/releases">All</Link>
@@ -53,7 +53,7 @@ export default async function ReleasesPage({ searchParams }: { searchParams: Pro
               <th>Release</th>
               <th>Artist</th>
               <th>Status</th>
-              <th>Date</th>
+              <th>Dates</th>
               <th className="num">Budget</th>
             </tr>
           </thead>
@@ -86,7 +86,7 @@ export default async function ReleasesPage({ searchParams }: { searchParams: Pro
                     <DistributorPick id={release.id} distributor={release.distributor} next="/releases" />
                   </div>
                 </td>
-                <td data-label="Date">{prettyDate(release.release_date)}</td>
+                <td data-label="Dates"><ReleaseDates street={release.release_date} original={release.original_release_date} compact /></td>
                 <td className="num" data-label="Budget">{money(release.budget_cents)}</td>
               </tr>
             ))}

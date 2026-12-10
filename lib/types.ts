@@ -83,6 +83,7 @@ export type Release = {
   release_type: string;
   status: string;
   release_date: string | null;
+  original_release_date: string | null;
   upc: string | null;
   catalog_no: string | null;
   imprint: string | null;

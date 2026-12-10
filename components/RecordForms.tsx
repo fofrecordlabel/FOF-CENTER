@@ -39,6 +39,18 @@ function Choices({ name, list, value }: { name: string; list: Choice[]; value?: 
   );
 }
 
+function filedDay(value: string | null | undefined) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return "";
+  return value;
+}
+
+function streetHint(value: string | null | undefined) {
+  if (value && !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return `On file as ${value}. Leave this blank to keep it. A full day replaces it.`;
+  }
+  return "When this version goes out.";
+}
+
 function ArtistPick({ artists, value, allowEmpty }: { artists: ArtistOption[]; value?: string | null; allowEmpty?: boolean }) {
   return (
     <select name="artist_id" defaultValue={value ?? ""} required={!allowEmpty}>
@@ -152,9 +164,14 @@ export function ReleaseForm({
       <Field label="Status">
         <Choices name="status" list={RELEASE_STATUSES} value={release?.status ?? "idea"} />
       </Field>
-      <Field label="Street date">
-        <input name="release_date" type="date" defaultValue={release?.release_date ?? ""} />
-      </Field>
+      <div className="date-fields wide">
+        <Field label="Original release" hint="First time it came out. Keep this even when the street date is later.">
+          <input name="original_release_date" type="date" defaultValue={filedDay(release?.original_release_date)} />
+        </Field>
+        <Field label="Street date" hint={streetHint(release?.release_date)}>
+          <input name="release_date" type="date" defaultValue={filedDay(release?.release_date)} />
+        </Field>
+      </div>
       <Field label="Catalog no.">
         <input name="catalog_no" defaultValue={release?.catalog_no ?? ""} placeholder="FOF-0042" />
       </Field>
@@ -245,9 +262,18 @@ export function TrackForm({
       <Field label="Duration" hint="Minutes:seconds, like 3:30.">
         <input name="duration" defaultValue={durationInput(track?.duration_sec)} placeholder="3:30" />
       </Field>
-      <Field label="ISRC" hint="12 characters for this recording. Example: US-FOF-26-00001.">
-        <input name="isrc" defaultValue={track?.isrc ? formatIsrc(track.isrc) : ""} placeholder="US-FOF-26-00001" className="mono-text" />
-      </Field>
+      {track?.isrc?.trim() ? (
+        <Field label="ISRC" hint="Sealed on this master. Saves never change or clear it." wide>
+          <p className="isrc-filed" title="Existing ISRC is preserved exactly as filed.">
+            <span className="isrc-mark">Filed</span>
+            <span className="isrc-code">{formatIsrc(track.isrc)}</span>
+          </p>
+        </Field>
+      ) : (
+        <Field label="ISRC" hint="12 characters for this recording. Example: US-FOF-26-00001.">
+          <input name="isrc" placeholder="US-FOF-26-00001" className="mono-text" autoComplete="off" spellCheck={false} />
+        </Field>
+      )}
       <Field label="Master owner">
         <input name="master_owner" defaultValue={track?.master_owner ?? "FOF Records"} />
       </Field>

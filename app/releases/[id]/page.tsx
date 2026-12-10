@@ -6,9 +6,9 @@ import { ConfirmSubmit } from "@/components/controls";
 import { ReleaseForm, TrackForm } from "@/components/RecordForms";
 import { DistributorPick, ReleaseStatus } from "@/components/ReleaseMarks";
 import { CoverUpload, MasterAdd, MasterAudio } from "@/components/SongMedia";
-import { Banner, Mono, PageHeader } from "@/components/ui";
+import { Banner, Mono, PageHeader, ReleaseDates } from "@/components/ui";
 import { getRelease, listTodos, listTracksForRelease } from "@/lib/db";
-import { duration, formatIsrc, money, prettyDate } from "@/lib/format";
+import { duration, formatIsrc, money } from "@/lib/format";
 import { RELEASE_TYPES, labelFor, statusTone } from "@/lib/labels";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
@@ -51,7 +51,7 @@ export default async function ReleasePage({
         <Mono name={release.title} image={release.cover_url} large />
         <CoverUpload releaseId={release.id} />
         <div className="meta">
-          <div>{release.release_date ? prettyDate(release.release_date) : "No street date"}</div>
+          <ReleaseDates street={release.release_date} original={release.original_release_date} />
           <div>{release.upc ? `UPC ${release.upc}` : "No UPC"}</div>
           <div>Budget {money(release.budget_cents)}</div>
         </div>

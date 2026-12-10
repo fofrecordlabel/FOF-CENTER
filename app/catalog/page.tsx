@@ -6,7 +6,7 @@ import { DistributorPick, ReleaseStatus } from "@/components/ReleaseMarks";
 import { CoverUpload, MasterAdd, MasterAudio } from "@/components/SongMedia";
 import { RegistrationMarks, TakedownControls } from "@/components/TrackOps";
 import { RoyaltyForm, TrackForm } from "@/components/RecordForms";
-import { Balance, Banner, Mono, PageHeader } from "@/components/ui";
+import { Balance, Banner, Mono, PageHeader, ReleaseDates } from "@/components/ui";
 import { listArtists, listBookings, listCampaigns, listInfluencers, listReleaseViews, listRoyaltyViews, listSplits, listTakedowns, listTrackViews, rosterRows } from "@/lib/db";
 import { duration, formatIsrc, initials, money, prettyDate } from "@/lib/format";
 import { RELEASE_TYPES, ROYALTY_SOURCES, STORES, labelFor, sheetClass } from "@/lib/labels";
@@ -126,10 +126,11 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
                     </p>
                     <h2>{release.title}</h2>
                     <p className="meta">
-                      {[release.catalog_no, release.upc ? `UPC ${release.upc}` : "", release.release_date ? prettyDate(release.release_date) : "No date", release.imprint || "FOF Records"]
+                      {[release.catalog_no, release.upc ? `UPC ${release.upc}` : "", release.imprint || "FOF Records"]
                         .filter(Boolean)
                         .join(" · ")}
                     </p>
+                    <ReleaseDates street={release.release_date} original={release.original_release_date} compact />
                   </div>
                   <div className="release-tools">
                     <DistributorPick id={release.id} distributor={release.distributor} next="/catalog" />

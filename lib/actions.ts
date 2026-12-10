@@ -207,8 +207,11 @@ export async function updateRelease(formData: FormData) {
   if (!release) go("/releases", "That release is not on file.");
   if (!title) go(next, "A release needs a title.");
   const artistId = str(formData, "artist_id", 80) ?? release.artist_id;
+  const fields = releaseFields(formData, artistId, title);
+  fields.release_date = keepPartialDate(fields.release_date, release.release_date);
+  fields.original_release_date = keepPartialDate(fields.original_release_date, release.original_release_date);
   await run(next, async () => {
-    await writeRow("releases", release.id, releaseFields(formData, artistId, title));
+    await writeRow("releases", release.id, fields);
     await touchArtist(artistId);
     await logActivity(artistId, "Release", `${title} updated.`);
   });
@@ -342,8 +345,12 @@ export async function updateTrack(formData: FormData) {
   const release = releaseId ? await getRelease(releaseId) : null;
   if (releaseId && !release) go(next, "That release is not on file.");
   const artistId = release?.artist_id ?? track.artist_id;
+  const { isrc: nextIsrc, ...rest } = trackFields(formData, artistId, release?.id ?? null, title);
+  // Never delete, overwrite, or reformat an ISRC that is already on file.
+  // Empty masters may still receive a first code.
+  const fields = track.isrc?.trim() ? rest : nextIsrc ? { ...rest, isrc: nextIsrc } : rest;
   await run(next, async () => {
-    await writeRow("tracks", track.id, trackFields(formData, artistId, release?.id ?? null, title));
+    await writeRow("tracks", track.id, fields);
     await touchArtist(artistId);
     await logActivity(artistId, "Master", `${title} updated.`);
   });
@@ -1047,6 +1054,7 @@ function releaseFields(formData: FormData, artistId: string, title: string) {
     release_type: oneOf(str(formData, "release_type", 40), values(RELEASE_TYPES), "single"),
     status: oneOf(str(formData, "status", 40), values(RELEASE_STATUSES), "idea"),
     release_date: day(formData, "release_date"),
+    original_release_date: day(formData, "original_release_date"),
     upc: str(formData, "upc", 40),
     catalog_no: str(formData, "catalog_no", 40),
     imprint: str(formData, "imprint", 120) ?? "FOF Records",
@@ -1199,6 +1207,12 @@ function cleanHandle(value: string | null) {
   if (!value) return null;
   const bare = value.replace(/^@+/, "").trim();
   return bare ? `@${bare.slice(0, 80)}` : null;
+}
+
+function keepPartialDate(submitted: string | null, existing: string | null) {
+  if (submitted) return submitted;
+  if (existing && !/^\d{4}-\d{2}-\d{2}$/.test(existing)) return existing;
+  return submitted;
 }
 
 function cleanIsrc(value: string | null) {

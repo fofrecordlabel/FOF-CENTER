@@ -5,7 +5,7 @@ import { DealForm, NoteForm, ProjectForm, ReleaseForm, RoyaltyForm, TeamForm, Tr
 import { ListenerBoard, type ChartMark } from "@/components/ListenerBoard";
 import { DistributorPick, ReleaseStatus } from "@/components/ReleaseMarks";
 import { CoverUpload, MasterAdd, MasterAudio } from "@/components/SongMedia";
-import { Balance, BudgetBar, Mono, Pill } from "@/components/ui";
+import { Balance, BudgetBar, Mono, Pill, ReleaseDates } from "@/components/ui";
 import { ago, compact, duration, formatIsrc, money, prettyDate, rate, socialUrl, term } from "@/lib/format";
 import { DEAL_STATUSES, DEAL_TYPES, PRIORITIES, PROJECT_KINDS, PROJECT_STATUSES, RELEASE_TYPES, ROLES, ROYALTY_SOURCES, STAGES, isRoster, labelFor, priorityTone, stageTone, statusTone } from "@/lib/labels";
 import type { Dossier, ListenerLog } from "@/lib/types";
@@ -180,8 +180,8 @@ export function DossierView({ file, listeners = [], marks = [] }: { file: Dossie
                   <h3>{release.title}</h3>
                   <p className="meta">
                     {labelFor(RELEASE_TYPES, release.release_type)} · {release.catalog_no || "No catalog no."} · {release.imprint || "FOF Records"}
-                    {release.release_date ? ` · ${prettyDate(release.release_date)}` : ""}
                   </p>
+                  <ReleaseDates street={release.release_date} original={release.original_release_date} compact />
                 </div>
               </div>
               <div className="release-tools">

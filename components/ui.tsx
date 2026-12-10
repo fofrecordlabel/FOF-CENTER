@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { BIGDEUCE_LOGO, portrait } from "@/lib/brand";
-import { initials, money, tone } from "@/lib/format";
+import { initials, money, prettyDate, tone } from "@/lib/format";
 
 export function PageHeader({
   kicker,
@@ -72,6 +72,29 @@ export function BudgetBar({ budget, spent }: { budget: number; spent: number }) 
   return (
     <div className="bar" title={`${money(spent)} of ${money(budget)}`}>
       <span style={{ width: `${pct}%`, background: over ? "var(--wax)" : "var(--acid)" }} />
+    </div>
+  );
+}
+
+export function ReleaseDates({
+  street,
+  original,
+  compact,
+}: {
+  street: string | null;
+  original: string | null;
+  compact?: boolean;
+}) {
+  return (
+    <div className={compact ? "date-pair compact" : "date-pair"} aria-label="Release dates">
+      <div className={original ? "date-cell" : "date-cell open"}>
+        <span>Original</span>
+        <b>{original ? prettyDate(original) : "Add when ready"}</b>
+      </div>
+      <div className={street ? "date-cell" : "date-cell open"}>
+        <span>Street</span>
+        <b>{street ? prettyDate(street) : "—"}</b>
+      </div>
     </div>
   );
 }

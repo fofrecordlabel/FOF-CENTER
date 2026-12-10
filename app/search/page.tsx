@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Banner, Mono, PageHeader } from "@/components/ui";
 import { searchDesk } from "@/lib/db";
+import { formatIsrc } from "@/lib/format";
 import { INFLUENCER_STATUSES, PLATFORMS, STAGES, labelFor } from "@/lib/labels";
 
 export const metadata = { title: "Search" };
@@ -59,7 +60,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           {hits.tracks.map((track) => (
             <Link key={track.id} className="card" href={track.release_id ? `/releases/${track.release_id}` : `/artists/${track.artist_id}`}>
               <strong>{track.title}</strong>
-              <p className="meta">{track.artist_name}{track.release_title ? ` · ${track.release_title}` : ""}{track.isrc ? ` · ${track.isrc}` : ""}</p>
+              <p className="meta">{track.artist_name}{track.release_title ? ` · ${track.release_title}` : ""}{track.isrc ? ` · ${formatIsrc(track.isrc)}` : ""}</p>
             </Link>
           ))}
         </section>

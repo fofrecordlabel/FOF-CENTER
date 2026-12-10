@@ -113,7 +113,7 @@ function openHeld() {
     );
     CREATE TABLE releases (
       id TEXT PRIMARY KEY, artist_id TEXT, title TEXT, release_type TEXT, status TEXT,
-      release_date TEXT, upc TEXT, catalog_no TEXT, imprint TEXT, distributor TEXT, cover_url TEXT,
+      release_date TEXT, original_release_date TEXT, upc TEXT, catalog_no TEXT, imprint TEXT, distributor TEXT, cover_url TEXT,
       budget_cents INTEGER, notes TEXT, created_at TEXT
     );
     CREATE TABLE tracks (
