@@ -8,6 +8,7 @@ import { CoverUpload, MasterAdd, MasterAudio } from "@/components/SongMedia";
 import { Balance, BudgetBar, Mono, Pill, ReleaseDates } from "@/components/ui";
 import { ago, compact, duration, formatIsrc, money, prettyDate, rate, socialUrl, term } from "@/lib/format";
 import { DEAL_STATUSES, DEAL_TYPES, PRIORITIES, PROJECT_KINDS, PROJECT_STATUSES, RELEASE_TYPES, ROLES, ROYALTY_SOURCES, STAGES, isRoster, labelFor, priorityTone, stageTone, statusTone } from "@/lib/labels";
+import { soundchartsConfigured, spotifyArtistId } from "@/lib/soundcharts";
 import type { Dossier, ListenerLog } from "@/lib/types";
 
 export function DossierView({ file, listeners = [], marks = [] }: { file: Dossier; listeners?: ListenerLog[]; marks?: ChartMark[] }) {
@@ -56,7 +57,13 @@ export function DossierView({ file, listeners = [], marks = [] }: { file: Dossie
 
       {artist.interest ? <p className="quote">{artist.interest}</p> : null}
 
-      <ListenerBoard artist={artist} logs={listeners} marks={marks} next={next} />
+      <ListenerBoard
+        artist={artist}
+        logs={listeners}
+        marks={marks}
+        next={next}
+        canPull={soundchartsConfigured() && Boolean(spotifyArtistId(artist.spotify_url))}
+      />
 
       <section className="mini-stats">
         <div>

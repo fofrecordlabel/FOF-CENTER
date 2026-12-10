@@ -11,6 +11,7 @@ import { ago, compact, deskMinutes, money, prettyDate, today } from "@/lib/forma
 import { POST_SLOTS } from "@/lib/posts";
 import { spendMarks } from "@/lib/promo";
 import { LOG_KINDS, STAGES, labelFor, lineClass, priorityTone, statusTone, RELEASE_STATUSES } from "@/lib/labels";
+import { soundchartsConfigured, spotifyArtistId } from "@/lib/soundcharts";
 
 export const metadata = { title: "Desk" };
 
@@ -134,6 +135,7 @@ export default async function DeskPage({ searchParams }: { searchParams: Promise
             logs={listenerLogs.filter((log) => log.artist_id === artist.id)}
             marks={[...doneLogs.filter((entry) => entry.artist_id === artist.id).map(chartMark), ...spendMarks(expenses)]}
             next="/"
+            canPull={soundchartsConfigured() && Boolean(spotifyArtistId(artist.spotify_url))}
           />
         ))}
       </section>

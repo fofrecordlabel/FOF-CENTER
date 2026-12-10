@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { createListenerLog, deleteListenerLog } from "@/lib/actions";
+import { createListenerLog, deleteListenerLog, pullSoundchartsListeners } from "@/lib/actions";
 import { ConfirmSubmit, SubmitButton } from "@/components/controls";
 import { ListenerChart, type ChartMark } from "@/components/ListenerChart";
 import { Field } from "@/components/ui";
@@ -18,11 +18,13 @@ export function ListenerBoard({
   logs,
   marks = [],
   next,
+  canPull,
 }: {
-  artist: { id: string; name: string; monthly_listeners: number | null };
+  artist: { id: string; name: string; monthly_listeners: number | null; spotify_url?: string | null };
   logs: ListenerLog[];
   marks?: ChartMark[];
   next: string;
+  canPull?: boolean;
 }) {
   const [rows, setRows] = useState(logs);
   const latest = rows[rows.length - 1];
@@ -73,6 +75,14 @@ export function ListenerBoard({
         }))}
         marks={marks.map((mark) => ({ id: mark.id, log_date: mark.log_date, kind: mark.kind, title: mark.title }))}
       />
+
+      {canPull ? (
+        <form action={pullSoundchartsListeners} className="actions">
+          <input type="hidden" name="artist_id" value={artist.id} />
+          <input type="hidden" name="next" value={next} />
+          <SubmitButton label="Pull from Soundcharts" />
+        </form>
+      ) : null}
 
       <form
         action={async (formData) => {

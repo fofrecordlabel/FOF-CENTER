@@ -1,0 +1,24 @@
+name: Sync Spotify listeners
+
+on:
+  schedule:
+    # 1:00 PM UTC ≈ 8:00 AM Eastern
+    - cron: "0 13 * * *"
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - name: Pull Soundcharts listeners
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SOUNDCHARTS_CLIENT_ID: ${{ secrets.SOUNDCHARTS_CLIENT_ID }}
+          SOUNDCHARTS_CLIENT_SECRET: ${{ secrets.SOUNDCHARTS_CLIENT_SECRET }}
+        run: npx --yes tsx scripts/sync-listeners.ts

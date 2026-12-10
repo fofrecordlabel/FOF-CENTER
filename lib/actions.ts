@@ -971,6 +971,16 @@ export async function deleteListenerLog(formData: FormData) {
   });
 }
 
+export async function pullSoundchartsListeners(formData: FormData) {
+  const next = safePath(str(formData, "next"), "/");
+  const artistId = str(formData, "artist_id", 80);
+  if (!artistId) go(next, "Pick an artist.");
+  const { syncArtistListeners } = await import("@/lib/listeners-sync");
+  const result = await syncArtistListeners(artistId);
+  if (!result.ok) go(next, result.error || "Could not pull listeners.");
+  leave(next);
+}
+
 export async function deleteInfluencer(formData: FormData) {
   const id = str(formData, "id", 80);
   const next = safePath(str(formData, "next"), "/influencers");
