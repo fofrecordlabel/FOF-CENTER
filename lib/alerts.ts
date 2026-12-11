@@ -1,6 +1,7 @@
 import { prettyReminder, reminderMinutes } from "@/lib/checklist";
 import { listArtists, listListenerLogs, listLogs, listPostChecks, listTodos } from "@/lib/db";
 import { deskMinutes, today } from "@/lib/format";
+import { decisionFeed } from "@/lib/ops/store";
 import { postAlerts } from "@/lib/posts";
 
 export type DeskAlert = {
@@ -61,6 +62,45 @@ export async function deskAlerts(): Promise<DeskAlert[]> {
       detail: [post.platform, post.artist_name].filter(Boolean).join(" · ") || "Due today",
       href: "/week",
     });
+  }
+  try {
+    const feed = await decisionFeed(day);
+    const pending = feed.approvals.filter((item) => item.status === "pending");
+    const blocked = feed.approvals.filter((item) => item.status === "blocked");
+    if (pending.length) {
+      alerts.push({
+        id: "ops-approvals",
+        title: pending.length === 1 ? "1 operation needs approval" : `${pending.length} operations need approval`,
+        detail: pending.slice(0, 3).map((item) => item.title).join(" · "),
+        href: "/ops/approvals",
+      });
+    }
+    if (blocked.length) {
+      alerts.push({
+        id: "ops-restricted",
+        title: blocked.length === 1 ? "1 restricted action was stopped" : `${blocked.length} restricted actions were stopped`,
+        detail: blocked.slice(0, 3).map((item) => item.title).join(" · "),
+        href: "/ops/approvals",
+      });
+    }
+    if (feed.due.length) {
+      alerts.push({
+        id: "ops-followups",
+        title: feed.due.length === 1 ? "1 follow-up is due" : `${feed.due.length} follow-ups are due`,
+        detail: feed.due.slice(0, 3).map((item) => item.title).join(" · "),
+        href: "/ops/opportunities",
+      });
+    }
+    if (feed.failed.length) {
+      alerts.push({
+        id: "ops-failed",
+        title: feed.failed.length === 1 ? "1 automatic task stopped" : `${feed.failed.length} automatic tasks stopped`,
+        detail: feed.failed.slice(0, 3).map((item) => item.title).join(" · "),
+        href: "/ops",
+      });
+    }
+  } catch {
+    // The operations tables are created on first use. The rest of the desk still opens.
   }
   return alerts;
 }

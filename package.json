@@ -5,7 +5,9 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "ops:check": "npx tsx scripts/ops-check.ts",
+    "ops:run": "npx tsx scripts/run-ops.ts"
   },
   "dependencies": {
     "next": "^15.5.6",

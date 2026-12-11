@@ -99,6 +99,19 @@ const GROUPS = [
     ],
   },
   {
+    label: "Operations",
+    items: [
+      { href: "/ops", label: "Command" },
+      { href: "/ops/inbox", label: "Email" },
+      { href: "/ops/music", label: "Music" },
+      { href: "/ops/sites", label: "Websites" },
+      { href: "/ops/finance", label: "Finance" },
+      { href: "/ops/opportunities", label: "Opportunities" },
+      { href: "/ops/approvals", label: "Approvals" },
+      { href: "/ops/activity", label: "Activity" },
+    ],
+  },
+  {
     label: "Music",
     items: [
       { href: "/releases", label: "Releases" },
@@ -133,6 +146,7 @@ export function Shell({ children, alerts, day }: { children: ReactNode; alerts: 
   const active = (href: string) => {
     if (href === "/") return path === "/";
     if (href === "/checklist") return path === "/checklist";
+    if (href === "/ops") return path === "/ops";
     return path === href || path.startsWith(`${href}/`);
   };
   const tabActive = (href: string) => (href === "/checklist" ? path.startsWith("/checklist") : active(href));

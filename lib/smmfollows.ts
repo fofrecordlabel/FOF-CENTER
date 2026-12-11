@@ -57,7 +57,7 @@ function apiKey(explicit?: string) {
 }
 
 function isError(value: unknown): value is SmmError {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value) && "error" in value;
+  return Boolean(value) && typeof value === "object" && value !== null && !Array.isArray(value) && "error" in value;
 }
 
 export async function smm<T>(action: string, params: Record<string, SmmValue> = {}, key?: string): Promise<T> {

@@ -64,6 +64,9 @@ export default async function DeskPage({ searchParams }: { searchParams: Promise
         title="FOF Records"
         lede="Log the monthly listeners. The line shows the gain or the drop, and how far it is from 100K."
       >
+        <Link className="btn" href="/ops">
+          Operations
+        </Link>
         <Link className="btn primary" href="/artists/new">
           Add artist
         </Link>

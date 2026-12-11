@@ -1410,7 +1410,23 @@ a.link-card:active, a.link-tile:active, .link-card:active { transform: scale(0.9
   a.vault-card:hover { border-color: var(--ink); }
 }
 
+.ops-nav { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 4px 0 18px; }
+.ops-nav a { color: var(--muted); text-decoration: none; font-size: 14px; }
+.ops-nav a.active { color: var(--ink); font-weight: 650; }
+.ops-lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.ops-draft, .ops-code {
+  white-space: pre-wrap;
+  overflow: auto;
+  margin: 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--sunken);
+  font-size: 14px;
+}
+.ops-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+
 @media (max-width: 860px) {
+  .ops-lanes { grid-template-columns: 1fr; }
   .metric-grid { grid-template-columns: 1fr 1fr; }
   .event-list li { grid-template-columns: 1fr; }
   .cal a, .cal span.pad { min-height: 56px; }
