@@ -13,7 +13,7 @@ function on(name: string) {
   return Boolean(process.env[name]?.trim());
 }
 
-export function integrations(): Integration[] {
+export function integrations(link?: { origin: string; n8nReady: boolean }): Integration[] {
   return [
     {
       id: "database",
@@ -32,10 +32,10 @@ export function integrations(): Integration[] {
       state: gmailConfigured() ? "Connected" : "Needs a refresh token",
       uses: "Read the inbox, file inquiries, and hold drafts on this desk.",
       setup: [
-        "Create an OAuth client for the FOF Google account.",
-        "Request only the gmail.readonly scope.",
-        "Store GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, and GMAIL_REFRESH_TOKEN on the host.",
-        "Approving a draft keeps it here. This desk has no send call.",
+        "In Netlify, open fofrecordssystem → Environment variables.",
+        "Add GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, and GMAIL_REFRESH_TOKEN.",
+        "The Google client may request only the gmail.readonly scope.",
+        "The three-hour cycle reads the inbox after those are saved. Approving a draft keeps it here. This desk has no send call.",
       ],
     },
     {
@@ -70,24 +70,24 @@ export function integrations(): Integration[] {
     {
       id: "n8n",
       name: "n8n",
-      state: on("N8N_WEBHOOK_SECRET") ? "Webhook locked with a secret" : "Webhook closed",
+      state: on("N8N_WEBHOOK_SECRET") || link?.n8nReady ? "Webhook ready" : "Webhook closed",
       uses: "Push email, opportunity, and site-check events into the desk.",
       setup: [
-        "Store N8N_WEBHOOK_SECRET on the host. The route stays closed until it is set.",
-        "POST /api/ops/events with Authorization: Bearer and a JSON body.",
+        `POST ${link?.origin || ""}/api/ops/events with Authorization: Bearer and the secret shown under n8n event.`,
         "Accepted types: email.received, opportunity.spotted, site.ping.",
         "Send, payment, signature, delete, and DNS events are recorded and blocked.",
+        "Point an n8n HTTP Request node at that address. The secret stays in the desk database.",
       ],
     },
     {
       id: "cron",
       name: "Schedule",
       state: "Every three hours",
-      uses: "Green work runs on the GitHub schedule and from Run automatic work.",
+      uses: "Green work runs from the desk site every three hours, from GitHub on the same cadence, and from Run automatic work.",
       setup: [
-        "The workflow uses the same DATABASE_URL secret as the listener sync.",
-        "Optional Gmail, Netlify, Soundcharts, and SMMFollows secrets let those reads run in the schedule.",
-        "CRON_SECRET locks POST /api/cron/ops for an outside scheduler.",
+        "The site schedule uses the database the desk already has. No extra cron password is required.",
+        "Email and website checks are hourly. Music, finance, and follow-ups are daily.",
+        "Gmail, Netlify, Soundcharts, and SMMFollows reads run when those values are already on the host.",
         "Failed green tasks retry up to three times, with a longer wait after each miss.",
       ],
     },

@@ -1,6 +1,7 @@
 import { fileOpportunity, ingestMessage } from "@/lib/ops/ingest";
 import { checkAllSites } from "@/lib/ops/monitor";
-import { bearer, eventDisposition, secretMatches } from "@/lib/ops/policy";
+import { N8N_SETTING, matchesHostSecret } from "@/lib/ops/host-secrets";
+import { bearer, eventDisposition } from "@/lib/ops/policy";
 import { createApproval, listSites, logEvent } from "@/lib/ops/store";
 import { deskParts } from "@/lib/ops/time";
 import { followUpDay } from "@/lib/ops/intel";
@@ -21,7 +22,8 @@ function handlerFor(type: string) {
 }
 
 export async function POST(request: Request) {
-  if (!secretMatches(process.env.N8N_WEBHOOK_SECRET, bearer(request.headers.get("authorization")))) {
+  const given = bearer(request.headers.get("authorization"));
+  if (!(await matchesHostSecret(process.env.N8N_WEBHOOK_SECRET, N8N_SETTING, given))) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
   const raw = await request.text();

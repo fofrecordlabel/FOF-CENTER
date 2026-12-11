@@ -117,6 +117,15 @@ export async function setSetting(name: string, value: string) {
   );
 }
 
+export async function insertSettingIfMissing(name: string, value: string) {
+  await rows(
+    `INSERT INTO ops_settings (name, value) VALUES (?, ?)
+     ON CONFLICT (name) DO NOTHING`,
+    [name, value]
+  );
+  return getSetting(name);
+}
+
 export async function decisionFeed(day: string) {
   const [approvals, due, failed] = await Promise.all([
     rows<Pick<OpsApproval, "id" | "title" | "status">>(

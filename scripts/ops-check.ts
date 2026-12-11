@@ -204,4 +204,13 @@ describe("source guard", () => {
       assert.equal(source.includes(banned), false, banned);
     }
   });
+
+  it("schedules the cycle on the desk site and leaves the webhook outside the lock", () => {
+    const root = join(import.meta.dirname, "..");
+    const schedule = readFileSync(join(root, "netlify/functions/ops-cycle.mjs"), "utf8");
+    const gate = readFileSync(join(root, "middleware.ts"), "utf8");
+    assert.equal(schedule.includes('schedule: "15 */3 * * *"'), true);
+    assert.equal(gate.includes("api/ops/events"), true);
+    assert.equal(gate.includes("api/cron"), true);
+  });
 });

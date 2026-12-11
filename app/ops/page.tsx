@@ -1,4 +1,6 @@
+import { headers } from "next/headers";
 import { assignOpsTask, completeManualTask, runAutomaticWork } from "@/lib/ops/actions";
+import { ensureHostSecrets } from "@/lib/ops/host-secrets";
 import { integrations } from "@/lib/ops/integrations";
 import { currentDeskDay, listAgents, listApprovals, listEvents, listTasks } from "@/lib/ops/store";
 import { LanePill } from "@/components/OpsMark";
@@ -16,13 +18,18 @@ function taskTone(status: string) {
 
 export default async function OpsHome({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
-  const [agents, tasks, approvals, events, feeds] = await Promise.all([
+  const [agents, tasks, approvals, events, secrets] = await Promise.all([
     listAgents(),
     listTasks(),
     listApprovals(),
     listEvents(),
-    Promise.resolve(integrations()),
+    ensureHostSecrets(),
   ]);
+  const headerList = await headers();
+  const host = headerList.get("x-forwarded-host") || headerList.get("host") || "";
+  const proto = headerList.get("x-forwarded-proto") || "https";
+  const origin = host ? `${proto}://${host}` : "";
+  const feeds = integrations({ origin, n8nReady: Boolean(secrets.n8n) });
   const day = currentDeskDay();
   const completed = tasks.filter((task) => task.status === "completed" && task.idempotency_key.includes(day));
   const waiting = tasks.filter(
@@ -247,7 +254,8 @@ export default async function OpsHome({ searchParams }: { searchParams: Promise<
 
       <section className="section card">
         <h2>n8n event</h2>
-        <p className="meta">POST /api/ops/events with the webhook secret. Include an idempotency_key so a retry does not file the same record twice.</p>
+        <p className="meta">POST {origin || ""}/api/ops/events with the webhook secret. Include an idempotency_key so a retry does not file the same record twice.</p>
+        <p className="meta">Authorization: Bearer {secrets.n8n}</p>
         <pre className="ops-code">{`{
   "type": "email.received",
   "idempotency_key": "n8n-message-id",
