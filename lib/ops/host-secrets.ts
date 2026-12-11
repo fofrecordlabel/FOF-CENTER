@@ -19,6 +19,7 @@ export async function ensureHostSecrets() {
 }
 
 export async function matchesHostSecret(envValue: string | undefined, setting: string, given: string | null) {
+  if (!given?.trim()) return false;
   if (secretMatches(envValue, given)) return true;
   const stored = (await getSetting(setting))?.trim();
   return secretMatches(stored, given);

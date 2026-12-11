@@ -22,9 +22,16 @@ function handlerFor(type: string) {
 }
 
 export async function POST(request: Request) {
-  const given = bearer(request.headers.get("authorization"));
-  if (!(await matchesHostSecret(process.env.N8N_WEBHOOK_SECRET, N8N_SETTING, given))) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  let given: string | null;
+  try {
+    given = bearer(request.headers.get("authorization"));
+    if (!(await matchesHostSecret(process.env.N8N_WEBHOOK_SECRET, N8N_SETTING, given))) {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
+  } catch (error) {
+    console.error(error);
+    const message = error instanceof Error ? error.message : "Unauthorized";
+    return Response.json({ error: message.replace(/postgres(?:ql)?:\/\/\S+/gi, "postgres://redacted").slice(0, 180) }, { status: 500 });
   }
   const raw = await request.text();
   if (raw.length > 100_000) return Response.json({ error: "Payload is too large." }, { status: 413 });
