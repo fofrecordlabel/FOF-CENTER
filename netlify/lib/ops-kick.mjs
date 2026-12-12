@@ -61,3 +61,59 @@ export async function runOpsCycle() {
     await sql.end({ timeout: 2 });
   }
 }
+
+export async function gmailProbe() {
+  const databaseUrl = process.env.DATABASE_URL?.trim();
+  const clientId = process.env.GMAIL_CLIENT_ID?.trim();
+  const clientSecret = process.env.GMAIL_CLIENT_SECRET?.trim();
+  if (!databaseUrl?.startsWith("postgres") || !clientId || !clientSecret) {
+    return { connected: false, error: "Gmail client is not available to the build." };
+  }
+  const sql = postgres(deskUrl(databaseUrl), {
+    ssl: "require",
+    prepare: false,
+    max: 1,
+    idle_timeout: 2,
+    connect_timeout: 8,
+  });
+  try {
+    const found = await sql`SELECT value FROM desk.meta WHERE name = ${"ops_store"}`;
+    const book = found[0]?.value ? JSON.parse(found[0].value) : { settings: [] };
+    const refresh = setting(book, "gmail_refresh_token").trim();
+    if (!refresh) return { connected: false, error: "No refresh token is stored." };
+    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        refresh_token: refresh,
+        grant_type: "refresh_token",
+      }),
+    });
+    const token = await tokenResponse.json();
+    if (!tokenResponse.ok || !token.access_token) {
+      return { connected: false, error: token.error || "Gmail token refresh failed." };
+    }
+    const profileResponse = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/profile", {
+      headers: { Authorization: `Bearer ${token.access_token}` },
+    });
+    const profile = await profileResponse.json();
+    if (!profileResponse.ok) return { connected: false, error: profile.error?.message || "Gmail profile failed." };
+    const listResponse = await fetch(
+      "https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=10&q=" + encodeURIComponent("newer_than:7d in:inbox"),
+      { headers: { Authorization: `Bearer ${token.access_token}` } }
+    );
+    const list = await listResponse.json();
+    return {
+      connected: true,
+      email: profile.emailAddress || "",
+      recent: Array.isArray(list.messages) ? list.messages.length : 0,
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Gmail check failed.";
+    return { connected: false, error: message.replace(/postgres(?:ql)?:\/\/\S+/gi, "postgres://redacted").slice(0, 180) };
+  } finally {
+    await sql.end({ timeout: 2 });
+  }
+}

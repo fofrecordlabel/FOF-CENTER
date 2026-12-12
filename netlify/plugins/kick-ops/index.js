@@ -2,7 +2,15 @@ module.exports = {
   async onSuccess({ utils }) {
     if (process.env.CONTEXT !== "production") return;
     try {
-      const { runOpsCycle } = await import("../../lib/ops-kick.mjs");
+      const { runOpsCycle, gmailProbe } = await import("../../lib/ops-kick.mjs");
+      const probe = await gmailProbe();
+      utils.status.show({
+        title: "Gmail",
+        summary: probe.connected
+          ? `Reading ${probe.email}. ${probe.recent} inbox messages from the last 7 days.`
+          : "Gmail is not connected.",
+        text: probe.error || "Readonly inbox access is stored.",
+      });
       let last = "The operations cycle did not answer.";
       for (let attempt = 0; attempt < 3; attempt += 1) {
         const result = await runOpsCycle();
