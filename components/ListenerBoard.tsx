@@ -27,6 +27,7 @@ export function ListenerBoard({
   canPull?: boolean;
 }) {
   const [rows, setRows] = useState(logs);
+  const [showLogs, setShowLogs] = useState(false);
   const latest = rows[rows.length - 1];
   const previous = rows[rows.length - 2];
   const current = latest?.listeners ?? artist.monthly_listeners;
@@ -119,8 +120,11 @@ export function ListenerBoard({
       </form>
 
       {rows.length ? (
-        <div>
-          {[...rows].reverse().map((log, index, list) => {
+        <div className="stack">
+          <button className="btn" type="button" aria-expanded={showLogs} onClick={() => setShowLogs((open) => !open)}>
+            {showLogs ? "Hide logs" : "Show logs"}
+          </button>
+          {showLogs ? [...rows].reverse().map((log, index, list) => {
             const older = list[index + 1];
             const step = older ? log.listeners - older.listeners : null;
             const stepMove = deltaLabel(step);
@@ -146,7 +150,7 @@ export function ListenerBoard({
                 </form>
               </div>
             );
-          })}
+          }) : null}
         </div>
       ) : (
         <p className="meta">Log a number. The next one draws the gain or the drop.</p>

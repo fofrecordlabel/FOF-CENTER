@@ -1,50 +1,15 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import type { DeskAlert } from "@/lib/alerts";
 
 export function DeskAlerts({ alerts, day }: { alerts: DeskAlert[]; day: string }) {
-  const [permission, setPermission] = useState<NotificationPermission | "missing">("default");
-
   useEffect(() => {
-    if (typeof Notification === "undefined") {
-      setPermission("missing");
-      return;
-    }
-    setPermission(Notification.permission);
-    if (Notification.permission === "granted") void pushAlerts(alerts, day);
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+    void pushAlerts(alerts, day);
   }, [alerts, day]);
 
-  const visible = alerts.filter((alert) => alert.at == null || alert.at <= Date.now());
-  if (visible.length === 0) return null;
-
-  return (
-    <section className="alert-stack" aria-label="Alerts">
-      {visible.map((alert) => (
-        <Link className="alert-card" href={alert.href} key={alert.id}>
-          <strong>{alert.title}</strong>
-          <span>{alert.detail}</span>
-        </Link>
-      ))}
-      {permission === "default" ? (
-        <button
-          className="btn"
-          type="button"
-          onClick={() => {
-            void Notification.requestPermission().then((next) => {
-              setPermission(next);
-              if (next === "granted") void pushAlerts(alerts, day);
-            });
-          }}
-        >
-          Turn on phone alerts
-        </button>
-      ) : null}
-      {permission === "denied" ? <p className="meta">Phone alerts are blocked. Allow notifications for this site in the browser.</p> : null}
-      {permission === "granted" ? <p className="meta">Phone alerts are on. Add FOF to your home screen so they can arrive when the desk is closed.</p> : null}
-    </section>
-  );
+  return null;
 }
 
 async function pushAlerts(alerts: DeskAlert[], day: string) {

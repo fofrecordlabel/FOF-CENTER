@@ -642,7 +642,8 @@ details.drawer[open] summary { margin-bottom: 12px; }
 }
 .contact-reach { display: grid; gap: 8px; justify-items: start; align-content: start; }
 
-.listener { display: grid; gap: 16px; }
+.listener { display: grid; gap: 16px; min-width: 0; }
+.listener .section-head { flex-wrap: wrap; }
 .listener h2 {
   font-family: var(--font-newsreader), Georgia, serif;
   font-style: italic;
@@ -701,7 +702,7 @@ details.drawer[open] summary { margin-bottom: 12px; }
 .chart-moves .drop { border-color: rgba(255, 77, 77, 0.7); background: var(--wash-down); }
 .chart-moves .drop b { color: var(--hot-read); }
 .chart-note { margin: 0; color: var(--faint); font-size: 12px; }
-.chart-readout { display: flex; justify-content: space-between; gap: 16px; align-items: flex-end; }
+.chart-readout { display: flex; justify-content: space-between; gap: 16px; align-items: flex-end; flex-wrap: wrap; }
 .chart-readout b {
   display: block;
   font-family: var(--font-newsreader), Georgia, serif;
