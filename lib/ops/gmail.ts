@@ -1,4 +1,13 @@
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { parseAddress } from "@/lib/ops/intel";
+import { getSetting, setSetting } from "@/lib/ops/store";
+
+export const GMAIL_REDIRECT_URI = "https://fofrecordssystem.netlify.app/api/ops/gmail/callback";
+const SETTING_ID = "gmail_client_id";
+const SETTING_SECRET = "gmail_client_secret";
+const SETTING_REFRESH = "gmail_refresh_token";
+const SETTING_STATE = "gmail_oauth_state";
+const STATE_MS = 20 * 60 * 1000;
 
 export type GmailPull = {
   connected: boolean;
@@ -13,21 +22,98 @@ export type GmailPull = {
   }>;
 };
 
-function configured() {
-  return Boolean(
-    process.env.GMAIL_CLIENT_ID?.trim() && process.env.GMAIL_CLIENT_SECRET?.trim() && process.env.GMAIL_REFRESH_TOKEN?.trim()
-  );
+function envValue(name: string) {
+  return process.env[name]?.trim() || "";
 }
 
-export function gmailConfigured() {
-  return configured();
+export async function gmailCredentials() {
+  const [storedId, storedSecret, storedRefresh] = await Promise.all([
+    getSetting(SETTING_ID),
+    getSetting(SETTING_SECRET),
+    getSetting(SETTING_REFRESH),
+  ]);
+  return {
+    clientId: envValue("GMAIL_CLIENT_ID") || storedId?.trim() || "",
+    clientSecret: envValue("GMAIL_CLIENT_SECRET") || storedSecret?.trim() || "",
+    refreshToken: envValue("GMAIL_REFRESH_TOKEN") || storedRefresh?.trim() || "",
+  };
+}
+
+export async function gmailConnected() {
+  const creds = await gmailCredentials();
+  return Boolean(creds.clientId && creds.clientSecret && creds.refreshToken);
+}
+
+export async function gmailClientReady() {
+  const creds = await gmailCredentials();
+  return Boolean(creds.clientId && creds.clientSecret);
+}
+
+export function gmailConsentUrl(clientId: string, state: string) {
+  const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  url.searchParams.set("client_id", clientId);
+  url.searchParams.set("redirect_uri", GMAIL_REDIRECT_URI);
+  url.searchParams.set("response_type", "code");
+  url.searchParams.set("scope", "https://www.googleapis.com/auth/gmail.readonly");
+  url.searchParams.set("access_type", "offline");
+  url.searchParams.set("prompt", "consent");
+  url.searchParams.set("include_granted_scopes", "false");
+  url.searchParams.set("state", state);
+  url.searchParams.set("login_hint", "fofrecordlabel@gmail.com");
+  return url.toString();
+}
+
+export async function beginGmailConnect() {
+  const creds = await gmailCredentials();
+  if (!creds.clientId || !creds.clientSecret) return null;
+  const state = randomBytes(24).toString("hex");
+  await setSetting(SETTING_STATE, `${state}.${Date.now()}`);
+  return gmailConsentUrl(creds.clientId, state);
+}
+
+function sameText(left: string, right: string) {
+  const a = Buffer.from(left);
+  const b = Buffer.from(right);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+export async function finishGmailConnect(code: string, state: string) {
+  const stored = (await getSetting(SETTING_STATE))?.trim() || "";
+  const [savedState, savedAt] = stored.split(".");
+  const age = Date.now() - Number(savedAt);
+  if (!savedState || !Number.isFinite(age) || age < 0 || age > STATE_MS || !sameText(savedState, state)) {
+    throw new Error("This Gmail link expired. Open the connect link again.");
+  }
+  const creds = await gmailCredentials();
+  if (!creds.clientId || !creds.clientSecret) throw new Error("The Gmail client is not stored yet.");
+  const body = new URLSearchParams({
+    client_id: creds.clientId,
+    client_secret: creds.clientSecret,
+    code,
+    grant_type: "authorization_code",
+    redirect_uri: GMAIL_REDIRECT_URI,
+  });
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body,
+    cache: "no-store",
+    signal: AbortSignal.timeout(10000),
+  });
+  const data = (await response.json().catch(() => null)) as { refresh_token?: string; error?: string } | null;
+  if (!response.ok || !data?.refresh_token) {
+    throw new Error(data?.error || "Google did not return a refresh token.");
+  }
+  await setSetting(SETTING_REFRESH, data.refresh_token);
+  await setSetting(SETTING_STATE, "");
 }
 
 async function accessToken() {
+  const creds = await gmailCredentials();
   const body = new URLSearchParams({
-    client_id: process.env.GMAIL_CLIENT_ID?.trim() || "",
-    client_secret: process.env.GMAIL_CLIENT_SECRET?.trim() || "",
-    refresh_token: process.env.GMAIL_REFRESH_TOKEN?.trim() || "",
+    client_id: creds.clientId,
+    client_secret: creds.clientSecret,
+    refresh_token: creds.refreshToken,
     grant_type: "refresh_token",
   });
   const response = await fetch("https://oauth2.googleapis.com/token", {
@@ -57,7 +143,7 @@ function header(message: GmailMessage, name: string) {
 }
 
 export async function pullGmail(): Promise<GmailPull> {
-  if (!configured()) return { connected: false, messages: [] };
+  if (!(await gmailConnected())) return { connected: false, messages: [] };
   const token = await accessToken();
   const listResponse = await fetch(
     "https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=15&q=" + encodeURIComponent("newer_than:7d in:inbox"),

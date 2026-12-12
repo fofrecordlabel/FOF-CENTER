@@ -1,4 +1,4 @@
-import { gmailConfigured } from "@/lib/ops/gmail";
+import { gmailConnected } from "@/lib/ops/gmail";
 import { soundchartsConfigured } from "@/lib/soundcharts";
 
 export type Integration = {
@@ -13,7 +13,8 @@ function on(name: string) {
   return Boolean(process.env[name]?.trim());
 }
 
-export function integrations(link?: { origin: string; n8nReady: boolean }): Integration[] {
+export async function integrations(link?: { origin: string; n8nReady: boolean }): Promise<Integration[]> {
+  const gmail = await gmailConnected();
   return [
     {
       id: "database",
@@ -29,13 +30,13 @@ export function integrations(link?: { origin: string; n8nReady: boolean }): Inte
     {
       id: "gmail",
       name: "Gmail",
-      state: gmailConfigured() ? "Connected" : "Needs a refresh token",
+      state: gmail ? "Connected" : "Needs a refresh token",
       uses: "Read the inbox, file inquiries, and hold drafts on this desk.",
       setup: [
-        "In Netlify, open fofrecordssystem → Environment variables.",
-        "Add GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, and GMAIL_REFRESH_TOKEN.",
-        "The Google client may request only the gmail.readonly scope.",
-        "The three-hour cycle reads the inbox after those are saved. Approving a draft keeps it here. This desk has no send call.",
+        "The Google client is a personal web client for fofrecordlabel@gmail.com.",
+        "Its redirect URI is https://fofrecordssystem.netlify.app/api/ops/gmail/callback.",
+        "The connect link asks only for the gmail.readonly scope.",
+        "The three-hour cycle reads the inbox after that approval. Approving a draft keeps it here. This desk has no send call.",
       ],
     },
     {

@@ -29,7 +29,7 @@ export default async function OpsHome({ searchParams }: { searchParams: Promise<
   const host = headerList.get("x-forwarded-host") || headerList.get("host") || "";
   const proto = headerList.get("x-forwarded-proto") || "https";
   const origin = host ? `${proto}://${host}` : "";
-  const feeds = integrations({ origin, n8nReady: Boolean(secrets.n8n) });
+  const feeds = await integrations({ origin, n8nReady: Boolean(secrets.n8n) });
   const day = currentDeskDay();
   const completed = tasks.filter((task) => task.status === "completed" && task.idempotency_key.includes(day));
   const waiting = tasks.filter(

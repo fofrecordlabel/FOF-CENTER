@@ -1,5 +1,5 @@
 import { approveDraft, dismissMessage, pasteOpsMessage, recategorizeMessage } from "@/lib/ops/actions";
-import { gmailConfigured } from "@/lib/ops/gmail";
+import { gmailConnected } from "@/lib/ops/gmail";
 import { listMessages } from "@/lib/ops/store";
 import { MESSAGE_CATEGORIES } from "@/lib/ops/types";
 import { Banner, PageHeader, Pill } from "@/components/ui";
@@ -9,7 +9,7 @@ export const metadata = { title: "Email" };
 
 export default async function InboxPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
-  const messages = await listMessages();
+  const [messages, gmailOn] = await Promise.all([listMessages(), gmailConnected()]);
   const open = messages.filter((message) => message.status !== "dismissed");
   return (
     <>
@@ -17,7 +17,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         kicker="Email intelligence"
         title="Inbox"
         lede={
-          gmailConfigured()
+          gmailOn
             ? "Gmail is connected for reading. Drafts stay here until you approve them, and approval does not send."
             : "Paste a message, or connect Gmail with a readonly refresh token. Drafts stay here, and nothing is sent."
         }
