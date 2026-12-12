@@ -2,7 +2,7 @@ import { query } from "@/lib/pg";
 import type { SqlValue } from "@/lib/sql";
 
 const TABLES = [
-  `CREATE TABLE IF NOT EXISTS ops_agents (
+  `CREATE TABLE IF NOT EXISTS public.ops_agents (
     id text PRIMARY KEY,
     name text NOT NULL,
     summary text NOT NULL,
@@ -10,9 +10,9 @@ const TABLES = [
     last_run_at text,
     created_at text NOT NULL
   )`,
-  `CREATE TABLE IF NOT EXISTS ops_tasks (
+  `CREATE TABLE IF NOT EXISTS public.ops_tasks (
     id text PRIMARY KEY,
-    agent_id text NOT NULL REFERENCES ops_agents (id),
+    agent_id text NOT NULL REFERENCES public.ops_agents (id),
     job text NOT NULL,
     title text NOT NULL,
     detail text,
@@ -28,7 +28,7 @@ const TABLES = [
     finished_at text,
     created_at text NOT NULL
   )`,
-  `CREATE TABLE IF NOT EXISTS ops_events (
+  `CREATE TABLE IF NOT EXISTS public.ops_events (
     id text PRIMARY KEY,
     agent_id text,
     task_id text,
@@ -39,7 +39,7 @@ const TABLES = [
     source_key text UNIQUE,
     created_at text NOT NULL
   )`,
-  `CREATE TABLE IF NOT EXISTS ops_messages (
+  `CREATE TABLE IF NOT EXISTS public.ops_messages (
     id text PRIMARY KEY,
     source text NOT NULL,
     external_id text NOT NULL,
@@ -58,9 +58,9 @@ const TABLES = [
     created_at text NOT NULL,
     UNIQUE (source, external_id)
   )`,
-  `CREATE TABLE IF NOT EXISTS ops_approvals (
+  `CREATE TABLE IF NOT EXISTS public.ops_approvals (
     id text PRIMARY KEY,
-    agent_id text NOT NULL REFERENCES ops_agents (id),
+    agent_id text NOT NULL REFERENCES public.ops_agents (id),
     lane text NOT NULL,
     handler text NOT NULL,
     title text NOT NULL,
@@ -71,16 +71,16 @@ const TABLES = [
     created_at text NOT NULL,
     decided_at text
   )`,
-  `CREATE TABLE IF NOT EXISTS ops_sites (
+  `CREATE TABLE IF NOT EXISTS public.ops_sites (
     id text PRIMARY KEY,
     name text NOT NULL,
     url text NOT NULL UNIQUE,
     paused integer NOT NULL DEFAULT 0,
     created_at text NOT NULL
   )`,
-  `CREATE TABLE IF NOT EXISTS ops_checks (
+  `CREATE TABLE IF NOT EXISTS public.ops_checks (
     id text PRIMARY KEY,
-    site_id text NOT NULL REFERENCES ops_sites (id),
+    site_id text NOT NULL REFERENCES public.ops_sites (id),
     bucket text NOT NULL,
     ok integer NOT NULL,
     http_status integer,
@@ -90,7 +90,7 @@ const TABLES = [
     checked_at text NOT NULL,
     UNIQUE (site_id, bucket)
   )`,
-  `CREATE TABLE IF NOT EXISTS ops_ledger (
+  `CREATE TABLE IF NOT EXISTS public.ops_ledger (
     id text PRIMARY KEY,
     kind text NOT NULL,
     occurred_on text NOT NULL,
@@ -102,7 +102,7 @@ const TABLES = [
     status text NOT NULL,
     created_at text NOT NULL
   )`,
-  `CREATE TABLE IF NOT EXISTS ops_opportunities (
+  `CREATE TABLE IF NOT EXISTS public.ops_opportunities (
     id text PRIMARY KEY,
     kind text NOT NULL,
     title text NOT NULL,
@@ -117,24 +117,38 @@ const TABLES = [
     created_at text NOT NULL,
     updated_at text NOT NULL
   )`,
-  `CREATE TABLE IF NOT EXISTS ops_reports (
+  `CREATE TABLE IF NOT EXISTS public.ops_reports (
     id text PRIMARY KEY,
-    agent_id text NOT NULL REFERENCES ops_agents (id),
+    agent_id text NOT NULL REFERENCES public.ops_agents (id),
     day text NOT NULL,
     kind text NOT NULL,
     body text NOT NULL,
     created_at text NOT NULL,
     UNIQUE (agent_id, day, kind)
   )`,
-  `CREATE TABLE IF NOT EXISTS ops_settings (
+  `CREATE TABLE IF NOT EXISTS public.ops_settings (
     name text PRIMARY KEY,
     value text NOT NULL
   )`,
-  `CREATE INDEX IF NOT EXISTS ops_tasks_status_idx ON ops_tasks (status, created_at)`,
-  `CREATE INDEX IF NOT EXISTS ops_events_created_idx ON ops_events (created_at)`,
-  `CREATE INDEX IF NOT EXISTS ops_approvals_status_idx ON ops_approvals (status)`,
-  `CREATE INDEX IF NOT EXISTS ops_messages_created_idx ON ops_messages (created_at)`,
-  `CREATE INDEX IF NOT EXISTS ops_opportunities_follow_idx ON ops_opportunities (status, follow_up_on)`,
+  `CREATE INDEX IF NOT EXISTS ops_tasks_status_idx ON public.ops_tasks (status, created_at)`,
+  `CREATE INDEX IF NOT EXISTS ops_events_created_idx ON public.ops_events (created_at)`,
+  `CREATE INDEX IF NOT EXISTS ops_approvals_status_idx ON public.ops_approvals (status)`,
+  `CREATE INDEX IF NOT EXISTS ops_messages_created_idx ON public.ops_messages (created_at)`,
+  `CREATE INDEX IF NOT EXISTS ops_opportunities_follow_idx ON public.ops_opportunities (status, follow_up_on)`,
+];
+
+const LOCKED = [
+  "ops_agents",
+  "ops_tasks",
+  "ops_events",
+  "ops_messages",
+  "ops_approvals",
+  "ops_sites",
+  "ops_checks",
+  "ops_ledger",
+  "ops_opportunities",
+  "ops_reports",
+  "ops_settings",
 ];
 
 const AGENTS = [
@@ -154,7 +168,7 @@ const SITES = [
 async function seed(now: string) {
   for (const [id, name, summary] of AGENTS) {
     await query(
-      `INSERT INTO ops_agents (id, name, summary, status, created_at)
+      `INSERT INTO public.ops_agents (id, name, summary, status, created_at)
        VALUES (?, ?, ?, 'idle', ?)
        ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, summary = EXCLUDED.summary`,
       [id, name, summary, now]
@@ -163,7 +177,7 @@ async function seed(now: string) {
   for (const [id, name, url] of SITES) {
     try {
       await query(
-        `INSERT INTO ops_sites (id, name, url, paused, created_at)
+        `INSERT INTO public.ops_sites (id, name, url, paused, created_at)
          VALUES (?, ?, ?, 0, ?)
          ON CONFLICT (id) DO NOTHING`,
         [id, name, url, now]
@@ -174,8 +188,21 @@ async function seed(now: string) {
   }
 }
 
+async function lockTable(name: string) {
+  await query(`ALTER TABLE public.${name} ENABLE ROW LEVEL SECURITY`);
+  for (const role of ["anon", "authenticated"]) {
+    try {
+      await query(`REVOKE ALL ON TABLE public.${name} FROM ${role}`);
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code !== "42704" && code !== "42501") throw error;
+    }
+  }
+}
+
 export async function ensureOps() {
   for (const statement of TABLES) await query(statement);
+  for (const name of LOCKED) await lockTable(name);
   await seed(new Date().toISOString());
 }
 

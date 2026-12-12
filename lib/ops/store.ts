@@ -44,74 +44,74 @@ async function rows<T>(statement: string, args: SqlValue[] = []) {
 }
 
 export async function listAgents() {
-  return rows<OpsAgent>("SELECT * FROM ops_agents ORDER BY name");
+  return rows<OpsAgent>("SELECT * FROM public.ops_agents ORDER BY name");
 }
 
 export async function listTasks() {
-  return rows<OpsTask>("SELECT * FROM ops_tasks ORDER BY created_at DESC LIMIT 80");
+  return rows<OpsTask>("SELECT * FROM public.ops_tasks ORDER BY created_at DESC LIMIT 80");
 }
 
 export async function getTask(id: string) {
-  const found = await rows<OpsTask>("SELECT * FROM ops_tasks WHERE id = ?", [id]);
+  const found = await rows<OpsTask>("SELECT * FROM public.ops_tasks WHERE id = ?", [id]);
   return found[0] ?? null;
 }
 
 export async function listEvents() {
-  return rows<OpsEvent>("SELECT * FROM ops_events ORDER BY created_at DESC LIMIT 120");
+  return rows<OpsEvent>("SELECT * FROM public.ops_events ORDER BY created_at DESC LIMIT 120");
 }
 
 export async function listMessages() {
-  return rows<OpsMessage>("SELECT * FROM ops_messages ORDER BY created_at DESC LIMIT 80");
+  return rows<OpsMessage>("SELECT * FROM public.ops_messages ORDER BY created_at DESC LIMIT 80");
 }
 
 export async function getMessage(id: string) {
-  const found = await rows<OpsMessage>("SELECT * FROM ops_messages WHERE id = ?", [id]);
+  const found = await rows<OpsMessage>("SELECT * FROM public.ops_messages WHERE id = ?", [id]);
   return found[0] ?? null;
 }
 
 export async function listApprovals() {
-  return rows<OpsApproval>("SELECT * FROM ops_approvals ORDER BY created_at DESC LIMIT 80");
+  return rows<OpsApproval>("SELECT * FROM public.ops_approvals ORDER BY created_at DESC LIMIT 80");
 }
 
 export async function getApproval(id: string) {
-  const found = await rows<OpsApproval>("SELECT * FROM ops_approvals WHERE id = ?", [id]);
+  const found = await rows<OpsApproval>("SELECT * FROM public.ops_approvals WHERE id = ?", [id]);
   return found[0] ?? null;
 }
 
 export async function listSites() {
-  return rows<OpsSite>("SELECT * FROM ops_sites ORDER BY name");
+  return rows<OpsSite>("SELECT * FROM public.ops_sites ORDER BY name");
 }
 
 export async function listChecks() {
-  return rows<OpsCheck>("SELECT * FROM ops_checks ORDER BY checked_at DESC LIMIT 40");
+  return rows<OpsCheck>("SELECT * FROM public.ops_checks ORDER BY checked_at DESC LIMIT 40");
 }
 
 export async function listLedger() {
-  return rows<OpsLedger>("SELECT * FROM ops_ledger ORDER BY occurred_on DESC, created_at DESC LIMIT 80");
+  return rows<OpsLedger>("SELECT * FROM public.ops_ledger ORDER BY occurred_on DESC, created_at DESC LIMIT 80");
 }
 
 export async function listOpportunities() {
   return rows<OpsOpportunity>(
-    "SELECT * FROM ops_opportunities ORDER BY CASE WHEN follow_up_on IS NULL THEN 1 ELSE 0 END, follow_up_on ASC, created_at DESC"
+    "SELECT * FROM public.ops_opportunities ORDER BY CASE WHEN follow_up_on IS NULL THEN 1 ELSE 0 END, follow_up_on ASC, created_at DESC"
   );
 }
 
 export async function latestReport(agentId: string, kind: string) {
   const found = await rows<OpsReport>(
-    "SELECT * FROM ops_reports WHERE agent_id = ? AND kind = ? ORDER BY day DESC LIMIT 1",
+    "SELECT * FROM public.ops_reports WHERE agent_id = ? AND kind = ? ORDER BY day DESC LIMIT 1",
     [agentId, kind]
   );
   return found[0] ?? null;
 }
 
 export async function getSetting(name: string) {
-  const found = await rows<{ value: string }>("SELECT value FROM ops_settings WHERE name = ?", [name]);
+  const found = await rows<{ value: string }>("SELECT value FROM public.ops_settings WHERE name = ?", [name]);
   return found[0]?.value ?? null;
 }
 
 export async function setSetting(name: string, value: string) {
   await rows(
-    `INSERT INTO ops_settings (name, value) VALUES (?, ?)
+    `INSERT INTO public.ops_settings (name, value) VALUES (?, ?)
      ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value`,
     [name, value]
   );
@@ -119,7 +119,7 @@ export async function setSetting(name: string, value: string) {
 
 export async function insertSettingIfMissing(name: string, value: string) {
   await rows(
-    `INSERT INTO ops_settings (name, value) VALUES (?, ?)
+    `INSERT INTO public.ops_settings (name, value) VALUES (?, ?)
      ON CONFLICT (name) DO NOTHING`,
     [name, value]
   );
@@ -129,16 +129,16 @@ export async function insertSettingIfMissing(name: string, value: string) {
 export async function decisionFeed(day: string) {
   const [approvals, due, failed] = await Promise.all([
     rows<Pick<OpsApproval, "id" | "title" | "status">>(
-      "SELECT id, title, status FROM ops_approvals WHERE status IN ('pending', 'blocked') ORDER BY created_at DESC LIMIT 20"
+      "SELECT id, title, status FROM public.ops_approvals WHERE status IN ('pending', 'blocked') ORDER BY created_at DESC LIMIT 20"
     ),
     rows<Pick<OpsOpportunity, "id" | "title">>(
-      `SELECT id, title FROM ops_opportunities
+      `SELECT id, title FROM public.ops_opportunities
        WHERE status IN ('open', 'follow_up') AND follow_up_on IS NOT NULL AND follow_up_on <= ?
        ORDER BY follow_up_on ASC LIMIT 20`,
       [day]
     ),
     rows<Pick<OpsTask, "id" | "title">>(
-      "SELECT id, title FROM ops_tasks WHERE status = 'failed' AND attempts >= max_attempts ORDER BY finished_at DESC NULLS LAST LIMIT 10"
+      "SELECT id, title FROM public.ops_tasks WHERE status = 'failed' AND attempts >= max_attempts ORDER BY finished_at DESC NULLS LAST LIMIT 10"
     ),
   ]);
   return { approvals, due, failed };
@@ -149,7 +149,7 @@ export async function ensureCurrentJobs(now = new Date()) {
   const stamp = new Date().toISOString();
   for (const job of JOBS) {
     await opsQuery(
-      `INSERT INTO ops_tasks (
+      `INSERT INTO public.ops_tasks (
         id, agent_id, job, title, detail, lane, status, idempotency_key, attempts, max_attempts, created_at
       ) VALUES (?, ?, ?, ?, NULL, 'green', 'pending', ?, 0, 3, ?)
       ON CONFLICT (idempotency_key) DO NOTHING`,
@@ -162,7 +162,7 @@ export async function releaseStuck(now = new Date()) {
   const cutoff = new Date(now.getTime() - 20 * 60 * 1000).toISOString();
   const retry = new Date(now.getTime() + 15 * 60 * 1000).toISOString();
   await rows(
-    `UPDATE ops_tasks
+    `UPDATE public.ops_tasks
      SET status = CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'pending' END,
          last_error = 'The run timed out before it finished.',
          next_attempt_at = CASE WHEN attempts >= max_attempts THEN NULL ELSE ? END
@@ -174,10 +174,10 @@ export async function releaseStuck(now = new Date()) {
 export async function claimJobs(now = new Date()) {
   const stamp = now.toISOString();
   return rows<OpsTask>(
-    `UPDATE ops_tasks AS task
+    `UPDATE public.ops_tasks AS task
      SET status = 'running', started_at = ?, attempts = task.attempts + 1
      FROM (
-       SELECT id FROM ops_tasks
+       SELECT id FROM public.ops_tasks
        WHERE status IN ('pending', 'failed')
          AND lane = 'green'
          AND job <> 'manual'
@@ -196,7 +196,7 @@ export async function claimJobs(now = new Date()) {
 export async function finishJob(id: string, result: string) {
   const stamp = new Date().toISOString();
   const found = await rows<OpsTask>(
-    `UPDATE ops_tasks
+    `UPDATE public.ops_tasks
      SET status = 'completed', finished_at = ?, result = ?, last_error = NULL
      WHERE id = ?
      RETURNING *`,
@@ -204,7 +204,7 @@ export async function finishJob(id: string, result: string) {
   );
   const task = found[0];
   if (task) {
-    await opsQuery("UPDATE ops_agents SET last_run_at = ?, status = 'idle' WHERE id = ?", [stamp, task.agent_id]);
+    await opsQuery("UPDATE public.ops_agents SET last_run_at = ?, status = 'idle' WHERE id = ?", [stamp, task.agent_id]);
   }
   return task ?? null;
 }
@@ -212,7 +212,7 @@ export async function finishJob(id: string, result: string) {
 export async function failJob(id: string, error: string, nextAttemptAt: string | null) {
   const stamp = new Date().toISOString();
   const found = await rows<OpsTask>(
-    `UPDATE ops_tasks
+    `UPDATE public.ops_tasks
      SET status = 'failed', finished_at = ?, last_error = ?, next_attempt_at = ?
      WHERE id = ?
      RETURNING *`,
@@ -220,7 +220,7 @@ export async function failJob(id: string, error: string, nextAttemptAt: string |
   );
   const task = found[0];
   if (task) {
-    await opsQuery("UPDATE ops_agents SET last_run_at = ?, status = 'attention' WHERE id = ?", [stamp, task.agent_id]);
+    await opsQuery("UPDATE public.ops_agents SET last_run_at = ?, status = 'attention' WHERE id = ?", [stamp, task.agent_id]);
   }
   return task ?? null;
 }
@@ -229,7 +229,7 @@ export async function assignManual(agentId: string, title: string, detail: strin
   const stamp = new Date().toISOString();
   const id = uid();
   const inserted = await rows<{ id: string }>(
-    `INSERT INTO ops_tasks (
+    `INSERT INTO public.ops_tasks (
       id, agent_id, job, title, detail, lane, status, idempotency_key, attempts, max_attempts, created_at
     ) VALUES (?, ?, 'manual', ?, ?, 'green', 'pending', ?, 0, 1, ?)
     ON CONFLICT (idempotency_key) DO NOTHING
@@ -262,7 +262,7 @@ export async function logEvent(input: {
   ];
   if (sourceKey) {
     await rows(
-      `INSERT INTO ops_events (id, agent_id, task_id, lane, level, message, detail, source_key, created_at)
+      `INSERT INTO public.ops_events (id, agent_id, task_id, lane, level, message, detail, source_key, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (source_key) DO NOTHING`,
       args
@@ -270,7 +270,7 @@ export async function logEvent(input: {
     return;
   }
   await rows(
-    `INSERT INTO ops_events (id, agent_id, task_id, lane, level, message, detail, source_key, created_at)
+    `INSERT INTO public.ops_events (id, agent_id, task_id, lane, level, message, detail, source_key, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     args
   );
@@ -292,7 +292,7 @@ export async function saveMessage(row: {
   draftBody: string | null;
 }) {
   const inserted = await rows<{ id: string }>(
-    `INSERT INTO ops_messages (
+    `INSERT INTO public.ops_messages (
       id, source, external_id, received_at, from_name, from_email, subject, snippet, category, deadline,
       amount_cents, action_items, draft_subject, draft_body, status, created_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'filed', ?)
@@ -320,11 +320,11 @@ export async function saveMessage(row: {
 }
 
 export async function setMessageStatus(id: string, status: string) {
-  await rows("UPDATE ops_messages SET status = ? WHERE id = ?", [status, id]);
+  await rows("UPDATE public.ops_messages SET status = ? WHERE id = ?", [status, id]);
 }
 
 export async function setMessageCategory(id: string, category: string) {
-  await rows("UPDATE ops_messages SET category = ? WHERE id = ?", [category, id]);
+  await rows("UPDATE public.ops_messages SET category = ? WHERE id = ?", [category, id]);
 }
 
 export async function createApproval(input: {
@@ -338,7 +338,7 @@ export async function createApproval(input: {
 }) {
   const status = input.lane === "red" ? "blocked" : "pending";
   const inserted = await rows<{ id: string }>(
-    `INSERT INTO ops_approvals (
+    `INSERT INTO public.ops_approvals (
       id, agent_id, lane, handler, title, detail, status, payload, source_key, created_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (source_key) DO NOTHING
@@ -360,7 +360,7 @@ export async function createApproval(input: {
 }
 
 export async function markApproval(id: string, status: string) {
-  await rows("UPDATE ops_approvals SET status = ?, decided_at = ? WHERE id = ?", [status, new Date().toISOString(), id]);
+  await rows("UPDATE public.ops_approvals SET status = ?, decided_at = ? WHERE id = ?", [status, new Date().toISOString(), id]);
 }
 
 export async function saveOpportunity(row: {
@@ -376,7 +376,7 @@ export async function saveOpportunity(row: {
 }) {
   const stamp = new Date().toISOString();
   const inserted = await rows<{ id: string }>(
-    `INSERT INTO ops_opportunities (
+    `INSERT INTO public.ops_opportunities (
       id, kind, title, counterparty, terms, ownership_risk, risk_note, status, follow_up_on, amount_cents, source_key, created_at, updated_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)
     ON CONFLICT (source_key) DO NOTHING
@@ -406,11 +406,11 @@ export async function updateOpportunity(
   if (fields.status && !["open", "follow_up", "declined"].includes(fields.status)) {
     throw new Error("That status is restricted.");
   }
-  const current = await rows<OpsOpportunity>("SELECT * FROM ops_opportunities WHERE id = ?", [id]);
+  const current = await rows<OpsOpportunity>("SELECT * FROM public.ops_opportunities WHERE id = ?", [id]);
   const row = current[0];
   if (!row) return null;
   await rows(
-    `UPDATE ops_opportunities
+    `UPDATE public.ops_opportunities
      SET status = ?, follow_up_on = ?, counterparty = ?, terms = ?, updated_at = ?
      WHERE id = ?`,
     [
@@ -427,13 +427,13 @@ export async function updateOpportunity(
 
 export async function addSite(id: string, name: string, url: string) {
   await rows(
-    `INSERT INTO ops_sites (id, name, url, paused, created_at) VALUES (?, ?, ?, 0, ?)`,
+    `INSERT INTO public.ops_sites (id, name, url, paused, created_at) VALUES (?, ?, ?, 0, ?)`,
     [id, name, url, new Date().toISOString()]
   );
 }
 
 export async function setSitePaused(id: string, paused: number) {
-  await rows("UPDATE ops_sites SET paused = ? WHERE id = ?", [paused ? 1 : 0, id]);
+  await rows("UPDATE public.ops_sites SET paused = ? WHERE id = ?", [paused ? 1 : 0, id]);
 }
 
 export async function saveCheck(row: {
@@ -446,7 +446,7 @@ export async function saveCheck(row: {
   detail: string;
 }) {
   await rows(
-    `INSERT INTO ops_checks (id, site_id, bucket, ok, http_status, ssl_days, latency_ms, detail, checked_at)
+    `INSERT INTO public.ops_checks (id, site_id, bucket, ok, http_status, ssl_days, latency_ms, detail, checked_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (site_id, bucket) DO UPDATE SET
        ok = EXCLUDED.ok,
@@ -461,7 +461,7 @@ export async function saveCheck(row: {
 
 export async function saveReport(agentId: string, day: string, kind: string, body: string) {
   await rows(
-    `INSERT INTO ops_reports (id, agent_id, day, kind, body, created_at)
+    `INSERT INTO public.ops_reports (id, agent_id, day, kind, body, created_at)
      VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT (agent_id, day, kind) DO UPDATE SET body = EXCLUDED.body, created_at = EXCLUDED.created_at`,
     [uid(), agentId, day, kind, body, new Date().toISOString()]
@@ -479,7 +479,7 @@ export async function saveLedger(row: {
   status: string;
 }) {
   const inserted = await rows<{ id: string }>(
-    `INSERT INTO ops_ledger (id, kind, occurred_on, category, amount_cents, counterparty, notes, source_key, status, created_at)
+    `INSERT INTO public.ops_ledger (id, kind, occurred_on, category, amount_cents, counterparty, notes, source_key, status, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (source_key) DO NOTHING
      RETURNING id`,
@@ -500,7 +500,7 @@ export async function saveLedger(row: {
 }
 
 export async function setLedgerStatus(id: string, status: string) {
-  await rows("UPDATE ops_ledger SET status = ? WHERE id = ? AND kind = 'subscription'", [status, id]);
+  await rows("UPDATE public.ops_ledger SET status = ? WHERE id = ? AND kind = 'subscription'", [status, id]);
 }
 
 export async function findPersonByEmail(email: string) {

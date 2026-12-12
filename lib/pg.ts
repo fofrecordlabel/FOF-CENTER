@@ -10,9 +10,11 @@ function deskUrl(raw: string) {
   let url = raw.includes(".pooler.supabase.com:5432")
     ? raw.replace(".pooler.supabase.com:5432", ".pooler.supabase.com:6543")
     : raw;
-  if (!url.includes("search_path")) {
-    url += `${url.includes("?") ? "&" : "?"}options=-c%20search_path%3Ddesk%20-c%20statement_timeout%3D45000`;
+  if (/search_path(%3D|=)desk(%2C|,)public/i.test(url)) return url;
+  if (/search_path(%3D|=)desk/i.test(url)) {
+    return url.replace(/search_path(%3D|=)desk/i, (all, eq) => `search_path${eq}desk${eq === "=" ? "," : "%2C"}public`);
   }
+  url += `${url.includes("?") ? "&" : "?"}options=-c%20search_path%3Ddesk%2Cpublic%20-c%20statement_timeout%3D45000`;
   return url;
 }
 

@@ -6,7 +6,7 @@ function deskUrl(raw) {
     ? raw.replace(".pooler.supabase.com:5432", ".pooler.supabase.com:6543")
     : raw;
   if (!url.includes("search_path")) {
-    url += `${url.includes("?") ? "&" : "?"}options=-c%20search_path%3Ddesk%20-c%20statement_timeout%3D45000`;
+    url += `${url.includes("?") ? "&" : "?"}options=-c%20search_path%3Ddesk%2Cpublic%20-c%20statement_timeout%3D45000`;
   }
   return url;
 }
@@ -14,11 +14,11 @@ function deskUrl(raw) {
 async function mint(sql, name) {
   const created = randomBytes(32).toString("hex");
   await sql`
-    INSERT INTO ops_settings (name, value)
+    INSERT INTO public.ops_settings (name, value)
     VALUES (${name}, ${created})
     ON CONFLICT (name) DO NOTHING
   `;
-  const rows = await sql`SELECT value FROM ops_settings WHERE name = ${name}`;
+  const rows = await sql`SELECT value FROM public.ops_settings WHERE name = ${name}`;
   return rows[0]?.value || "";
 }
 
@@ -38,7 +38,8 @@ export async function runOpsCycle() {
     connect_timeout: 8,
   });
   try {
-    await sql.unsafe(`CREATE TABLE IF NOT EXISTS ops_settings (name text PRIMARY KEY, value text NOT NULL)`);
+    await sql.unsafe(`CREATE TABLE IF NOT EXISTS public.ops_settings (name text PRIMARY KEY, value text NOT NULL)`);
+    await sql.unsafe(`ALTER TABLE public.ops_settings ENABLE ROW LEVEL SECURITY`);
     const secret = await mint(sql, "cron_secret");
     await mint(sql, "n8n_webhook_secret");
     if (!secret) return { status: 500, body: "cron secret missing" };
