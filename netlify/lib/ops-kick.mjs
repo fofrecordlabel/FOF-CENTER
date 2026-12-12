@@ -11,15 +11,17 @@ function deskUrl(raw) {
   return url;
 }
 
-async function mint(sql, name) {
+function setting(book, name) {
+  return book.settings?.find((item) => item.name === name)?.value || "";
+}
+
+async function mint(sql, book, name) {
+  const current = setting(book, name);
+  if (current) return current;
   const created = randomBytes(32).toString("hex");
-  await sql`
-    INSERT INTO public.ops_settings (name, value)
-    VALUES (${name}, ${created})
-    ON CONFLICT (name) DO NOTHING
-  `;
-  const rows = await sql`SELECT value FROM public.ops_settings WHERE name = ${name}`;
-  return rows[0]?.value || "";
+  book.settings = book.settings || [];
+  book.settings.push({ name, value: created });
+  return created;
 }
 
 export async function runOpsCycle() {
@@ -38,10 +40,15 @@ export async function runOpsCycle() {
     connect_timeout: 8,
   });
   try {
-    await sql.unsafe(`CREATE TABLE IF NOT EXISTS public.ops_settings (name text PRIMARY KEY, value text NOT NULL)`);
-    await sql.unsafe(`ALTER TABLE public.ops_settings ENABLE ROW LEVEL SECURITY`);
-    const secret = await mint(sql, "cron_secret");
-    await mint(sql, "n8n_webhook_secret");
+    const found = await sql`SELECT value FROM desk.meta WHERE name = ${"ops_store"}`;
+    const book = found[0]?.value ? JSON.parse(found[0].value) : { settings: [] };
+    const secret = await mint(sql, book, "cron_secret");
+    await mint(sql, book, "n8n_webhook_secret");
+    await sql`
+      INSERT INTO desk.meta (name, value)
+      VALUES (${"ops_store"}, ${JSON.stringify(book)})
+      ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value
+    `;
     if (!secret) return { status: 500, body: "cron secret missing" };
     const response = await fetch(`${origin}/api/cron/ops`, {
       method: "POST",

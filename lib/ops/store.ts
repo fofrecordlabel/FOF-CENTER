@@ -1,5 +1,6 @@
 import { logActivity } from "@/lib/db";
-import { ensureOps, opsQuery } from "@/lib/ops/schema";
+import { editBook, loadBook, type OpsBook } from "@/lib/ops/book";
+import { ensureOps } from "@/lib/ops/schema";
 import { deskParts, jobKey } from "@/lib/ops/time";
 import type { GreenJob } from "@/lib/ops/policy";
 import type {
@@ -14,7 +15,8 @@ import type {
   OpsSite,
   OpsTask,
 } from "@/lib/ops/types";
-import { insert, uid, type SqlValue } from "@/lib/sql";
+import { query } from "@/lib/pg";
+import { insert, uid } from "@/lib/sql";
 
 const JOBS: Array<{ job: GreenJob; agentId: string; title: string; cadence: "hour" | "day" }> = [
   { job: "email.scan", agentId: "ag_email", title: "Review new mail", cadence: "hour" },
@@ -38,205 +40,264 @@ export function readyOps() {
   return pending;
 }
 
-async function rows<T>(statement: string, args: SqlValue[] = []) {
+async function readBook() {
   await readyOps();
-  return opsQuery<T>(statement, args);
+  return loadBook();
+}
+
+async function writeBook<T>(change: (book: OpsBook) => T) {
+  await readyOps();
+  return editBook(change);
+}
+
+function newest<T extends { created_at?: string; checked_at?: string; occurred_on?: string }>(rows: T[], key: keyof T) {
+  return [...rows].sort((a, b) => String(b[key] ?? "").localeCompare(String(a[key] ?? "")));
 }
 
 export async function listAgents() {
-  return rows<OpsAgent>("SELECT * FROM public.ops_agents ORDER BY name");
+  const book = await readBook();
+  return [...book.agents].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function listTasks() {
-  return rows<OpsTask>("SELECT * FROM public.ops_tasks ORDER BY created_at DESC LIMIT 80");
+  const book = await readBook();
+  return newest(book.tasks, "created_at").slice(0, 80);
 }
 
 export async function getTask(id: string) {
-  const found = await rows<OpsTask>("SELECT * FROM public.ops_tasks WHERE id = ?", [id]);
-  return found[0] ?? null;
+  const book = await readBook();
+  return book.tasks.find((task) => task.id === id) ?? null;
 }
 
 export async function listEvents() {
-  return rows<OpsEvent>("SELECT * FROM public.ops_events ORDER BY created_at DESC LIMIT 120");
+  const book = await readBook();
+  return newest(book.events, "created_at").slice(0, 120);
 }
 
 export async function listMessages() {
-  return rows<OpsMessage>("SELECT * FROM public.ops_messages ORDER BY created_at DESC LIMIT 80");
+  const book = await readBook();
+  return newest(book.messages, "created_at").slice(0, 80);
 }
 
 export async function getMessage(id: string) {
-  const found = await rows<OpsMessage>("SELECT * FROM public.ops_messages WHERE id = ?", [id]);
-  return found[0] ?? null;
+  const book = await readBook();
+  return book.messages.find((message) => message.id === id) ?? null;
 }
 
 export async function listApprovals() {
-  return rows<OpsApproval>("SELECT * FROM public.ops_approvals ORDER BY created_at DESC LIMIT 80");
+  const book = await readBook();
+  return newest(book.approvals, "created_at").slice(0, 80);
 }
 
 export async function getApproval(id: string) {
-  const found = await rows<OpsApproval>("SELECT * FROM public.ops_approvals WHERE id = ?", [id]);
-  return found[0] ?? null;
+  const book = await readBook();
+  return book.approvals.find((approval) => approval.id === id) ?? null;
 }
 
 export async function listSites() {
-  return rows<OpsSite>("SELECT * FROM public.ops_sites ORDER BY name");
+  const book = await readBook();
+  return [...book.sites].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function listChecks() {
-  return rows<OpsCheck>("SELECT * FROM public.ops_checks ORDER BY checked_at DESC LIMIT 40");
+  const book = await readBook();
+  return newest(book.checks, "checked_at").slice(0, 40);
 }
 
 export async function listLedger() {
-  return rows<OpsLedger>("SELECT * FROM public.ops_ledger ORDER BY occurred_on DESC, created_at DESC LIMIT 80");
+  const book = await readBook();
+  return [...book.ledger]
+    .sort((a, b) => b.occurred_on.localeCompare(a.occurred_on) || b.created_at.localeCompare(a.created_at))
+    .slice(0, 80);
 }
 
 export async function listOpportunities() {
-  return rows<OpsOpportunity>(
-    "SELECT * FROM public.ops_opportunities ORDER BY CASE WHEN follow_up_on IS NULL THEN 1 ELSE 0 END, follow_up_on ASC, created_at DESC"
-  );
+  const book = await readBook();
+  return [...book.opportunities].sort((a, b) => {
+    if (!a.follow_up_on && b.follow_up_on) return 1;
+    if (a.follow_up_on && !b.follow_up_on) return -1;
+    return (a.follow_up_on ?? "").localeCompare(b.follow_up_on ?? "") || b.created_at.localeCompare(a.created_at);
+  });
 }
 
 export async function latestReport(agentId: string, kind: string) {
-  const found = await rows<OpsReport>(
-    "SELECT * FROM public.ops_reports WHERE agent_id = ? AND kind = ? ORDER BY day DESC LIMIT 1",
-    [agentId, kind]
+  const book = await readBook();
+  return (
+    book.reports
+      .filter((report) => report.agent_id === agentId && report.kind === kind)
+      .sort((a, b) => b.day.localeCompare(a.day))[0] ?? null
   );
-  return found[0] ?? null;
 }
 
 export async function getSetting(name: string) {
-  const found = await rows<{ value: string }>("SELECT value FROM public.ops_settings WHERE name = ?", [name]);
-  return found[0]?.value ?? null;
+  const book = await readBook();
+  return book.settings.find((item) => item.name === name)?.value ?? null;
 }
 
 export async function setSetting(name: string, value: string) {
-  await rows(
-    `INSERT INTO public.ops_settings (name, value) VALUES (?, ?)
-     ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value`,
-    [name, value]
-  );
+  await writeBook((book) => {
+    const current = book.settings.find((item) => item.name === name);
+    if (current) current.value = value;
+    else book.settings.push({ name, value });
+  });
 }
 
 export async function insertSettingIfMissing(name: string, value: string) {
-  await rows(
-    `INSERT INTO public.ops_settings (name, value) VALUES (?, ?)
-     ON CONFLICT (name) DO NOTHING`,
-    [name, value]
-  );
+  await writeBook((book) => {
+    if (!book.settings.some((item) => item.name === name)) book.settings.push({ name, value });
+  });
   return getSetting(name);
 }
 
 export async function decisionFeed(day: string) {
-  const [approvals, due, failed] = await Promise.all([
-    rows<Pick<OpsApproval, "id" | "title" | "status">>(
-      "SELECT id, title, status FROM public.ops_approvals WHERE status IN ('pending', 'blocked') ORDER BY created_at DESC LIMIT 20"
-    ),
-    rows<Pick<OpsOpportunity, "id" | "title">>(
-      `SELECT id, title FROM public.ops_opportunities
-       WHERE status IN ('open', 'follow_up') AND follow_up_on IS NOT NULL AND follow_up_on <= ?
-       ORDER BY follow_up_on ASC LIMIT 20`,
-      [day]
-    ),
-    rows<Pick<OpsTask, "id" | "title">>(
-      "SELECT id, title FROM public.ops_tasks WHERE status = 'failed' AND attempts >= max_attempts ORDER BY finished_at DESC NULLS LAST LIMIT 10"
-    ),
-  ]);
-  return { approvals, due, failed };
+  const book = await readBook();
+  return {
+    approvals: book.approvals
+      .filter((item) => item.status === "pending" || item.status === "blocked")
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .slice(0, 20)
+      .map((item) => ({ id: item.id, title: item.title, status: item.status })),
+    due: book.opportunities
+      .filter((item) => (item.status === "open" || item.status === "follow_up") && item.follow_up_on && item.follow_up_on <= day)
+      .sort((a, b) => (a.follow_up_on ?? "").localeCompare(b.follow_up_on ?? ""))
+      .slice(0, 20)
+      .map((item) => ({ id: item.id, title: item.title })),
+    failed: book.tasks
+      .filter((item) => item.status === "failed" && item.attempts >= item.max_attempts)
+      .sort((a, b) => (b.finished_at ?? "").localeCompare(a.finished_at ?? ""))
+      .slice(0, 10)
+      .map((item) => ({ id: item.id, title: item.title })),
+  };
 }
 
 export async function ensureCurrentJobs(now = new Date()) {
-  await readyOps();
   const stamp = new Date().toISOString();
-  for (const job of JOBS) {
-    await opsQuery(
-      `INSERT INTO public.ops_tasks (
-        id, agent_id, job, title, detail, lane, status, idempotency_key, attempts, max_attempts, created_at
-      ) VALUES (?, ?, ?, ?, NULL, 'green', 'pending', ?, 0, 3, ?)
-      ON CONFLICT (idempotency_key) DO NOTHING`,
-      [uid(), job.agentId, job.job, job.title, jobKey(job.job, job.cadence, now), stamp]
-    );
-  }
+  await writeBook((book) => {
+    for (const job of JOBS) {
+      const key = jobKey(job.job, job.cadence, now);
+      if (book.tasks.some((task) => task.idempotency_key === key)) continue;
+      book.tasks.push({
+        id: uid(),
+        agent_id: job.agentId,
+        job: job.job,
+        title: job.title,
+        detail: null,
+        lane: "green",
+        status: "pending",
+        idempotency_key: key,
+        attempts: 0,
+        max_attempts: 3,
+        last_error: null,
+        result: null,
+        next_attempt_at: null,
+        started_at: null,
+        finished_at: null,
+        created_at: stamp,
+      });
+    }
+  });
 }
 
 export async function releaseStuck(now = new Date()) {
   const cutoff = new Date(now.getTime() - 20 * 60 * 1000).toISOString();
   const retry = new Date(now.getTime() + 15 * 60 * 1000).toISOString();
-  await rows(
-    `UPDATE public.ops_tasks
-     SET status = CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'pending' END,
-         last_error = 'The run timed out before it finished.',
-         next_attempt_at = CASE WHEN attempts >= max_attempts THEN NULL ELSE ? END
-     WHERE status = 'running' AND started_at IS NOT NULL AND started_at < ?`,
-    [retry, cutoff]
-  );
+  await writeBook((book) => {
+    for (const task of book.tasks) {
+      if (task.status !== "running" || !task.started_at || task.started_at >= cutoff) continue;
+      task.last_error = "The run timed out before it finished.";
+      if (task.attempts >= task.max_attempts) {
+        task.status = "failed";
+        task.next_attempt_at = null;
+      } else {
+        task.status = "pending";
+        task.next_attempt_at = retry;
+      }
+    }
+  });
 }
 
 export async function claimJobs(now = new Date()) {
   const stamp = now.toISOString();
-  return rows<OpsTask>(
-    `UPDATE public.ops_tasks AS task
-     SET status = 'running', started_at = ?, attempts = task.attempts + 1
-     FROM (
-       SELECT id FROM public.ops_tasks
-       WHERE status IN ('pending', 'failed')
-         AND lane = 'green'
-         AND job <> 'manual'
-         AND attempts < max_attempts
-         AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
-       ORDER BY created_at ASC
-       LIMIT 8
-       FOR UPDATE SKIP LOCKED
-     ) AS due
-     WHERE task.id = due.id
-     RETURNING task.*`,
-    [stamp, stamp]
-  );
+  return writeBook((book) => {
+    const due = book.tasks
+      .filter(
+        (task) =>
+          (task.status === "pending" || task.status === "failed") &&
+          task.lane === "green" &&
+          task.job !== "manual" &&
+          task.attempts < task.max_attempts &&
+          (!task.next_attempt_at || task.next_attempt_at <= stamp)
+      )
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))
+      .slice(0, 8);
+    for (const task of due) {
+      task.status = "running";
+      task.started_at = stamp;
+      task.attempts += 1;
+    }
+    return due.map((task) => ({ ...task }));
+  });
+}
+
+function touchAgent(book: OpsBook, agentId: string, stamp: string, status: string) {
+  const agent = book.agents.find((item) => item.id === agentId);
+  if (!agent) return;
+  agent.last_run_at = stamp;
+  agent.status = status;
 }
 
 export async function finishJob(id: string, result: string) {
   const stamp = new Date().toISOString();
-  const found = await rows<OpsTask>(
-    `UPDATE public.ops_tasks
-     SET status = 'completed', finished_at = ?, result = ?, last_error = NULL
-     WHERE id = ?
-     RETURNING *`,
-    [stamp, result.slice(0, 500), id]
-  );
-  const task = found[0];
-  if (task) {
-    await opsQuery("UPDATE public.ops_agents SET last_run_at = ?, status = 'idle' WHERE id = ?", [stamp, task.agent_id]);
-  }
-  return task ?? null;
+  return writeBook((book) => {
+    const task = book.tasks.find((item) => item.id === id);
+    if (!task) return null;
+    task.status = "completed";
+    task.finished_at = stamp;
+    task.result = result.slice(0, 500);
+    task.last_error = null;
+    touchAgent(book, task.agent_id, stamp, "idle");
+    return { ...task };
+  });
 }
 
 export async function failJob(id: string, error: string, nextAttemptAt: string | null) {
   const stamp = new Date().toISOString();
-  const found = await rows<OpsTask>(
-    `UPDATE public.ops_tasks
-     SET status = 'failed', finished_at = ?, last_error = ?, next_attempt_at = ?
-     WHERE id = ?
-     RETURNING *`,
-    [stamp, error.slice(0, 500), nextAttemptAt, id]
-  );
-  const task = found[0];
-  if (task) {
-    await opsQuery("UPDATE public.ops_agents SET last_run_at = ?, status = 'attention' WHERE id = ?", [stamp, task.agent_id]);
-  }
-  return task ?? null;
+  return writeBook((book) => {
+    const task = book.tasks.find((item) => item.id === id);
+    if (!task) return null;
+    task.status = "failed";
+    task.finished_at = stamp;
+    task.last_error = error.slice(0, 500);
+    task.next_attempt_at = nextAttemptAt;
+    touchAgent(book, task.agent_id, stamp, "attention");
+    return { ...task };
+  });
 }
 
 export async function assignManual(agentId: string, title: string, detail: string | null, key: string) {
   const stamp = new Date().toISOString();
-  const id = uid();
-  const inserted = await rows<{ id: string }>(
-    `INSERT INTO public.ops_tasks (
-      id, agent_id, job, title, detail, lane, status, idempotency_key, attempts, max_attempts, created_at
-    ) VALUES (?, ?, 'manual', ?, ?, 'green', 'pending', ?, 0, 1, ?)
-    ON CONFLICT (idempotency_key) DO NOTHING
-    RETURNING id`,
-    [id, agentId, title, detail, key, stamp]
-  );
-  return Boolean(inserted[0]);
+  return writeBook((book) => {
+    if (book.tasks.some((task) => task.idempotency_key === key)) return false;
+    book.tasks.push({
+      id: uid(),
+      agent_id: agentId,
+      job: "manual",
+      title,
+      detail,
+      lane: "green",
+      status: "pending",
+      idempotency_key: key,
+      attempts: 0,
+      max_attempts: 1,
+      last_error: null,
+      result: null,
+      next_attempt_at: null,
+      started_at: null,
+      finished_at: null,
+      created_at: stamp,
+    });
+    return true;
+  });
 }
 
 export async function logEvent(input: {
@@ -249,31 +310,20 @@ export async function logEvent(input: {
   sourceKey?: string | null;
 }) {
   const sourceKey = input.sourceKey?.trim() || null;
-  const args = [
-    uid(),
-    input.agentId ?? null,
-    input.taskId ?? null,
-    input.lane,
-    input.level,
-    input.message.slice(0, 400),
-    input.detail ? input.detail.slice(0, 2000) : null,
-    sourceKey,
-    new Date().toISOString(),
-  ];
-  if (sourceKey) {
-    await rows(
-      `INSERT INTO public.ops_events (id, agent_id, task_id, lane, level, message, detail, source_key, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (source_key) DO NOTHING`,
-      args
-    );
-    return;
-  }
-  await rows(
-    `INSERT INTO public.ops_events (id, agent_id, task_id, lane, level, message, detail, source_key, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    args
-  );
+  await writeBook((book) => {
+    if (sourceKey && book.events.some((event) => event.source_key === sourceKey)) return;
+    book.events.push({
+      id: uid(),
+      agent_id: input.agentId ?? null,
+      task_id: input.taskId ?? null,
+      lane: input.lane,
+      level: input.level,
+      message: input.message.slice(0, 400),
+      detail: input.detail ? input.detail.slice(0, 2000) : null,
+      source_key: sourceKey,
+      created_at: new Date().toISOString(),
+    });
+  });
 }
 
 export async function saveMessage(row: {
@@ -291,40 +341,45 @@ export async function saveMessage(row: {
   draftSubject: string | null;
   draftBody: string | null;
 }) {
-  const inserted = await rows<{ id: string }>(
-    `INSERT INTO public.ops_messages (
-      id, source, external_id, received_at, from_name, from_email, subject, snippet, category, deadline,
-      amount_cents, action_items, draft_subject, draft_body, status, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'filed', ?)
-    ON CONFLICT (source, external_id) DO NOTHING
-    RETURNING id`,
-    [
-      uid(),
-      row.source,
-      row.externalId,
-      row.receivedAt,
-      row.fromName,
-      row.fromEmail,
-      row.subject,
-      row.snippet,
-      row.category,
-      row.deadline,
-      row.amountCents,
-      row.actionItems,
-      row.draftSubject,
-      row.draftBody,
-      new Date().toISOString(),
-    ]
-  );
-  return { id: inserted[0]?.id ?? null, created: Boolean(inserted[0]) };
+  return writeBook((book) => {
+    if (book.messages.some((message) => message.source === row.source && message.external_id === row.externalId)) {
+      return { id: null, created: false };
+    }
+    const id = uid();
+    book.messages.push({
+      id,
+      source: row.source,
+      external_id: row.externalId,
+      received_at: row.receivedAt,
+      from_name: row.fromName,
+      from_email: row.fromEmail,
+      subject: row.subject,
+      snippet: row.snippet,
+      category: row.category,
+      deadline: row.deadline,
+      amount_cents: row.amountCents,
+      action_items: row.actionItems,
+      draft_subject: row.draftSubject,
+      draft_body: row.draftBody,
+      status: "filed",
+      created_at: new Date().toISOString(),
+    });
+    return { id, created: true };
+  });
 }
 
 export async function setMessageStatus(id: string, status: string) {
-  await rows("UPDATE public.ops_messages SET status = ? WHERE id = ?", [status, id]);
+  await writeBook((book) => {
+    const message = book.messages.find((item) => item.id === id);
+    if (message) message.status = status;
+  });
 }
 
 export async function setMessageCategory(id: string, category: string) {
-  await rows("UPDATE public.ops_messages SET category = ? WHERE id = ?", [category, id]);
+  await writeBook((book) => {
+    const message = book.messages.find((item) => item.id === id);
+    if (message) message.category = category;
+  });
 }
 
 export async function createApproval(input: {
@@ -336,31 +391,32 @@ export async function createApproval(input: {
   payload?: Record<string, unknown> | null;
   sourceKey: string;
 }) {
-  const status = input.lane === "red" ? "blocked" : "pending";
-  const inserted = await rows<{ id: string }>(
-    `INSERT INTO public.ops_approvals (
-      id, agent_id, lane, handler, title, detail, status, payload, source_key, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT (source_key) DO NOTHING
-    RETURNING id`,
-    [
-      uid(),
-      input.agentId,
-      input.lane,
-      input.handler,
-      input.title.slice(0, 200),
-      input.detail ? input.detail.slice(0, 2000) : null,
-      status,
-      input.payload ? JSON.stringify(input.payload) : null,
-      input.sourceKey,
-      new Date().toISOString(),
-    ]
-  );
-  return Boolean(inserted[0]);
+  return writeBook((book) => {
+    if (book.approvals.some((item) => item.source_key === input.sourceKey)) return false;
+    book.approvals.push({
+      id: uid(),
+      agent_id: input.agentId,
+      lane: input.lane,
+      handler: input.handler,
+      title: input.title.slice(0, 200),
+      detail: input.detail ? input.detail.slice(0, 2000) : null,
+      status: input.lane === "red" ? "blocked" : "pending",
+      payload: input.payload ? JSON.stringify(input.payload) : null,
+      source_key: input.sourceKey,
+      created_at: new Date().toISOString(),
+      decided_at: null,
+    });
+    return true;
+  });
 }
 
 export async function markApproval(id: string, status: string) {
-  await rows("UPDATE public.ops_approvals SET status = ?, decided_at = ? WHERE id = ?", [status, new Date().toISOString(), id]);
+  await writeBook((book) => {
+    const approval = book.approvals.find((item) => item.id === id);
+    if (!approval) return;
+    approval.status = status;
+    approval.decided_at = new Date().toISOString();
+  });
 }
 
 export async function saveOpportunity(row: {
@@ -375,28 +431,26 @@ export async function saveOpportunity(row: {
   sourceKey: string;
 }) {
   const stamp = new Date().toISOString();
-  const inserted = await rows<{ id: string }>(
-    `INSERT INTO public.ops_opportunities (
-      id, kind, title, counterparty, terms, ownership_risk, risk_note, status, follow_up_on, amount_cents, source_key, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)
-    ON CONFLICT (source_key) DO NOTHING
-    RETURNING id`,
-    [
-      uid(),
-      row.kind,
-      row.title.slice(0, 200),
-      row.counterparty,
-      row.terms,
-      row.ownershipRisk,
-      row.riskNote,
-      row.followUpOn,
-      row.amountCents,
-      row.sourceKey,
-      stamp,
-      stamp,
-    ]
-  );
-  return { id: inserted[0]?.id ?? null, created: Boolean(inserted[0]) };
+  return writeBook((book) => {
+    if (book.opportunities.some((item) => item.source_key === row.sourceKey)) return { id: null, created: false };
+    const id = uid();
+    book.opportunities.push({
+      id,
+      kind: row.kind,
+      title: row.title.slice(0, 200),
+      counterparty: row.counterparty,
+      terms: row.terms,
+      ownership_risk: row.ownershipRisk,
+      risk_note: row.riskNote,
+      status: "open",
+      follow_up_on: row.followUpOn,
+      amount_cents: row.amountCents,
+      source_key: row.sourceKey,
+      created_at: stamp,
+      updated_at: stamp,
+    });
+    return { id, created: true };
+  });
 }
 
 export async function updateOpportunity(
@@ -406,34 +460,30 @@ export async function updateOpportunity(
   if (fields.status && !["open", "follow_up", "declined"].includes(fields.status)) {
     throw new Error("That status is restricted.");
   }
-  const current = await rows<OpsOpportunity>("SELECT * FROM public.ops_opportunities WHERE id = ?", [id]);
-  const row = current[0];
-  if (!row) return null;
-  await rows(
-    `UPDATE public.ops_opportunities
-     SET status = ?, follow_up_on = ?, counterparty = ?, terms = ?, updated_at = ?
-     WHERE id = ?`,
-    [
-      fields.status ?? row.status,
-      fields.followUpOn === undefined ? row.follow_up_on : fields.followUpOn,
-      fields.counterparty === undefined ? row.counterparty : fields.counterparty,
-      fields.terms === undefined ? row.terms : fields.terms,
-      new Date().toISOString(),
-      id,
-    ]
-  );
-  return row;
+  return writeBook((book) => {
+    const row = book.opportunities.find((item) => item.id === id);
+    if (!row) return null;
+    if (fields.status) row.status = fields.status;
+    if (fields.followUpOn !== undefined) row.follow_up_on = fields.followUpOn;
+    if (fields.counterparty !== undefined) row.counterparty = fields.counterparty;
+    if (fields.terms !== undefined) row.terms = fields.terms;
+    row.updated_at = new Date().toISOString();
+    return { ...row };
+  });
 }
 
 export async function addSite(id: string, name: string, url: string) {
-  await rows(
-    `INSERT INTO public.ops_sites (id, name, url, paused, created_at) VALUES (?, ?, ?, 0, ?)`,
-    [id, name, url, new Date().toISOString()]
-  );
+  await writeBook((book) => {
+    if (book.sites.some((site) => site.id === id || site.url === url)) return;
+    book.sites.push({ id, name, url, paused: 0, created_at: new Date().toISOString() });
+  });
 }
 
 export async function setSitePaused(id: string, paused: number) {
-  await rows("UPDATE public.ops_sites SET paused = ? WHERE id = ?", [paused ? 1 : 0, id]);
+  await writeBook((book) => {
+    const site = book.sites.find((item) => item.id === id);
+    if (site) site.paused = paused ? 1 : 0;
+  });
 }
 
 export async function saveCheck(row: {
@@ -445,27 +495,38 @@ export async function saveCheck(row: {
   latencyMs: number | null;
   detail: string;
 }) {
-  await rows(
-    `INSERT INTO public.ops_checks (id, site_id, bucket, ok, http_status, ssl_days, latency_ms, detail, checked_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT (site_id, bucket) DO UPDATE SET
-       ok = EXCLUDED.ok,
-       http_status = EXCLUDED.http_status,
-       ssl_days = EXCLUDED.ssl_days,
-       latency_ms = EXCLUDED.latency_ms,
-       detail = EXCLUDED.detail,
-       checked_at = EXCLUDED.checked_at`,
-    [uid(), row.siteId, row.bucket, row.ok, row.httpStatus, row.sslDays, row.latencyMs, row.detail.slice(0, 2000), new Date().toISOString()]
-  );
+  await writeBook((book) => {
+    const current = book.checks.find((item) => item.site_id === row.siteId && item.bucket === row.bucket);
+    const next: OpsCheck = {
+      id: current?.id ?? uid(),
+      site_id: row.siteId,
+      bucket: row.bucket,
+      ok: row.ok,
+      http_status: row.httpStatus,
+      ssl_days: row.sslDays,
+      latency_ms: row.latencyMs,
+      detail: row.detail.slice(0, 2000),
+      checked_at: new Date().toISOString(),
+    };
+    if (current) Object.assign(current, next);
+    else book.checks.push(next);
+  });
 }
 
 export async function saveReport(agentId: string, day: string, kind: string, body: string) {
-  await rows(
-    `INSERT INTO public.ops_reports (id, agent_id, day, kind, body, created_at)
-     VALUES (?, ?, ?, ?, ?, ?)
-     ON CONFLICT (agent_id, day, kind) DO UPDATE SET body = EXCLUDED.body, created_at = EXCLUDED.created_at`,
-    [uid(), agentId, day, kind, body, new Date().toISOString()]
-  );
+  await writeBook((book) => {
+    const current = book.reports.find((item) => item.agent_id === agentId && item.day === day && item.kind === kind);
+    const next: OpsReport = {
+      id: current?.id ?? uid(),
+      agent_id: agentId,
+      day,
+      kind,
+      body,
+      created_at: new Date().toISOString(),
+    };
+    if (current) Object.assign(current, next);
+    else book.reports.push(next);
+  });
 }
 
 export async function saveLedger(row: {
@@ -478,33 +539,34 @@ export async function saveLedger(row: {
   sourceKey: string;
   status: string;
 }) {
-  const inserted = await rows<{ id: string }>(
-    `INSERT INTO public.ops_ledger (id, kind, occurred_on, category, amount_cents, counterparty, notes, source_key, status, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT (source_key) DO NOTHING
-     RETURNING id`,
-    [
-      uid(),
-      row.kind,
-      row.occurredOn,
-      row.category,
-      row.amountCents,
-      row.counterparty,
-      row.notes,
-      row.sourceKey,
-      row.status,
-      new Date().toISOString(),
-    ]
-  );
-  return Boolean(inserted[0]);
+  return writeBook((book) => {
+    if (book.ledger.some((item) => item.source_key === row.sourceKey)) return false;
+    book.ledger.push({
+      id: uid(),
+      kind: row.kind,
+      occurred_on: row.occurredOn,
+      category: row.category,
+      amount_cents: row.amountCents,
+      counterparty: row.counterparty,
+      notes: row.notes,
+      source_key: row.sourceKey,
+      status: row.status,
+      created_at: new Date().toISOString(),
+    });
+    return true;
+  });
 }
 
 export async function setLedgerStatus(id: string, status: string) {
-  await rows("UPDATE public.ops_ledger SET status = ? WHERE id = ? AND kind = 'subscription'", [status, id]);
+  await writeBook((book) => {
+    const row = book.ledger.find((item) => item.id === id && item.kind === "subscription");
+    if (row) row.status = status;
+  });
 }
 
 export async function findPersonByEmail(email: string) {
-  const found = await rows<{ id: string; name: string; email: string | null }>(
+  await readyOps();
+  const found = await query<{ id: string; name: string; email: string | null }>(
     "SELECT id, name, email FROM people WHERE lower(email) = lower(?) LIMIT 1",
     [email]
   );
