@@ -4,12 +4,14 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { logActivity } from "@/lib/db";
 import { runCycle } from "@/lib/ops/engine";
+import { gmailCanSend, sendGmailMessage } from "@/lib/ops/gmail";
 import { fileOpportunity, ingestMessage } from "@/lib/ops/ingest";
 import {
   actionItems,
   clip,
   fingerprint,
   followUpDay,
+  isRobotAddress,
 } from "@/lib/ops/intel";
 import { allowedSiteUrl, decide, type Handler } from "@/lib/ops/policy";
 import {
@@ -87,16 +89,31 @@ async function executeYellow(handler: string, payload: Record<string, unknown>, 
       const id = text(payload.message_id, 80);
       const message = id ? await getMessage(id) : null;
       if (!message?.draft_body) throw new Incomplete("incomplete");
-      await setMessageStatus(message.id, "approved");
+      if (message.status === "sent" || message.status === "sending") throw new Error("This draft was already sent.");
+      const to = (message.from_email || "").trim().toLowerCase();
+      if (!to || isRobotAddress(to)) throw new Error("This draft has no address that can receive a reply.");
+      if (!(await gmailCanSend())) throw new Error("Open the connect link and allow sending.");
+      await setMessageStatus(message.id, "sending");
+      try {
+        await sendGmailMessage({
+          to,
+          subject: message.draft_subject || message.subject,
+          text: message.draft_body,
+        });
+      } catch (error) {
+        await setMessageStatus(message.id, message.status);
+        throw error;
+      }
+      await setMessageStatus(message.id, "sent");
       await logEvent({
         agentId: "ag_email",
         lane: "yellow",
         level: "decision",
-        message: "Draft approved.",
-        detail: `${message.subject}. It stays on the desk.`,
-        sourceKey: `draft-ok:${message.id}`,
+        message: "Draft sent.",
+        detail: to,
+        sourceKey: `sent:${message.id}`,
       });
-      await logActivity(null, "Operations", `Draft approved for ${message.subject}. Nothing was sent.`);
+      await logActivity(null, "Operations", `Draft sent to ${to} for ${message.subject}.`);
       return;
     }
     case "record_invoice": {
@@ -258,7 +275,8 @@ export async function approveDraft(formData: FormData) {
   if (!message?.draft_body) fail("/ops/inbox", "There is no draft to approve.");
   await executeYellow("approve_draft", { message_id: message.id }, message.subject).catch((error) => {
     console.error(error);
-    fail("/ops/inbox", "The draft could not be approved.");
+    const detail = error instanceof Error ? error.message : "";
+    fail("/ops/inbox", detail && detail !== "incomplete" ? detail : "The draft could not be sent.");
   });
   done("/ops/inbox");
 }

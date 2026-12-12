@@ -1,5 +1,5 @@
 import { approveDraft, dismissMessage, pasteOpsMessage, recategorizeMessage } from "@/lib/ops/actions";
-import { gmailConnected } from "@/lib/ops/gmail";
+import { gmailCanSend, gmailConnected } from "@/lib/ops/gmail";
 import { listMessages } from "@/lib/ops/store";
 import { MESSAGE_CATEGORIES } from "@/lib/ops/types";
 import { Banner, PageHeader, Pill } from "@/components/ui";
@@ -9,7 +9,7 @@ export const metadata = { title: "Email" };
 
 export default async function InboxPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
-  const [messages, gmailOn] = await Promise.all([listMessages(), gmailConnected()]);
+  const [messages, gmailOn, canSend] = await Promise.all([listMessages(), gmailConnected(), gmailCanSend()]);
   const open = messages.filter((message) => message.status !== "dismissed");
   return (
     <>
@@ -17,9 +17,11 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         kicker="Email intelligence"
         title="Inbox"
         lede={
-          gmailOn
-            ? "Gmail is connected for reading. Drafts stay here until you approve them, and approval does not send."
-            : "Paste a message, or connect Gmail with a readonly refresh token. Drafts stay here, and nothing is sent."
+          canSend
+            ? "Approving a draft sends it from fofrecordlabel@gmail.com. The three-hour cycle only reads the inbox."
+            : gmailOn
+              ? "Gmail can read the inbox. Allow sending before a draft can go out."
+              : "Paste a message, or connect Gmail. A draft is sent only after you approve it."
         }
       />
       <Banner message={error} />
@@ -72,15 +74,22 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
               <p className="meta">No draft. Spam stays filed and unanswered.</p>
             )}
             <div className="actions">
-              {message.draft_body && message.status !== "approved" ? (
-                <form action={approveDraft}>
-                  <input type="hidden" name="id" value={message.id} />
-                  <button className="btn primary" type="submit">
-                    Approve draft
-                  </button>
-                </form>
+              {message.draft_body && message.status !== "sent" && message.status !== "sending" ? (
+                canSend ? (
+                  <form action={approveDraft}>
+                    <input type="hidden" name="id" value={message.id} />
+                    <button className="btn primary" type="submit">
+                      Approve and send
+                    </button>
+                  </form>
+                ) : (
+                  <a className="btn primary" href="/api/ops/gmail/start">
+                    Allow sending
+                  </a>
+                )
               ) : null}
-              {message.status === "approved" ? <Pill tone="good">Draft approved</Pill> : null}
+              {message.status === "sent" ? <Pill tone="good">Sent</Pill> : null}
+              {message.status === "sending" ? <Pill>Sending</Pill> : null}
               <form action={dismissMessage}>
                 <input type="hidden" name="id" value={message.id} />
                 <button className="btn small" type="submit">

@@ -196,13 +196,27 @@ describe("site addresses", () => {
 });
 
 describe("source guard", () => {
-  it("does not include send, payment, delete, or DNS edit calls", () => {
+  it("keeps the Gmail send call inside the mailbox module", () => {
     const root = join(import.meta.dirname, "..");
     const files = [...tree(join(root, "lib/ops")), ...tree(join(root, "app/ops")), ...tree(join(root, "app/api/ops")), ...tree(join(root, "app/api/cron/ops"))];
-    const source = files.map((file) => readFileSync(file, "utf8")).join("\n");
-    for (const banned of ["messages/send", "gmail.send", "gmail.modify", "addOrder(", "DELETE FROM", "/dns"]) {
-      assert.equal(source.includes(banned), false, banned);
+    const sendMarks = ["messages/send", "gmail.send"];
+    for (const file of files) {
+      const source = readFileSync(file, "utf8");
+      const relative = file.slice(root.length + 1);
+      for (const mark of sendMarks) {
+        assert.equal(source.includes(mark), relative === "lib/ops/gmail.ts", `${relative} ${mark}`);
+      }
+      for (const banned of ["gmail.modify", "addOrder(", "DELETE FROM", "/dns"]) {
+        assert.equal(source.includes(banned), false, `${relative} ${banned}`);
+      }
     }
+    const actions = readFileSync(join(root, "lib/ops/actions.ts"), "utf8");
+    const engine = readFileSync(join(root, "lib/ops/engine.ts"), "utf8");
+    const events = readFileSync(join(root, "app/api/ops/events/route.ts"), "utf8");
+    assert.equal(actions.includes("sendGmailMessage"), true);
+    assert.equal(engine.includes("sendGmailMessage"), false);
+    assert.equal(events.includes("sendGmailMessage"), false);
+    assert.equal(eventDisposition("email.send"), "block");
   });
 
   it("schedules the cycle on the desk site and leaves the webhook outside the lock", () => {

@@ -6,8 +6,10 @@ export const GMAIL_REDIRECT_URI = "https://fofrecordssystem.netlify.app/api/ops/
 const SETTING_ID = "gmail_client_id";
 const SETTING_SECRET = "gmail_client_secret";
 const SETTING_REFRESH = "gmail_refresh_token";
+const SETTING_SCOPE = "gmail_scope";
 const SETTING_STATE = "gmail_oauth_state";
 const STATE_MS = 20 * 60 * 1000;
+const GMAIL_SCOPES = "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send";
 
 export type GmailPull = {
   connected: boolean;
@@ -49,12 +51,18 @@ export async function gmailClientReady() {
   return Boolean(creds.clientId && creds.clientSecret);
 }
 
+export async function gmailCanSend() {
+  if (!(await gmailConnected())) return false;
+  const scope = (await getSetting(SETTING_SCOPE))?.trim() || "";
+  return scope.includes("https://www.googleapis.com/auth/gmail.send");
+}
+
 export function gmailConsentUrl(clientId: string, state: string) {
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   url.searchParams.set("client_id", clientId);
   url.searchParams.set("redirect_uri", GMAIL_REDIRECT_URI);
   url.searchParams.set("response_type", "code");
-  url.searchParams.set("scope", "https://www.googleapis.com/auth/gmail.readonly");
+  url.searchParams.set("scope", GMAIL_SCOPES);
   url.searchParams.set("access_type", "offline");
   url.searchParams.set("prompt", "consent");
   url.searchParams.set("include_granted_scopes", "false");
@@ -100,12 +108,15 @@ export async function finishGmailConnect(code: string, state: string) {
     cache: "no-store",
     signal: AbortSignal.timeout(10000),
   });
-  const data = (await response.json().catch(() => null)) as { refresh_token?: string; error?: string } | null;
+  const data = (await response.json().catch(() => null)) as { refresh_token?: string; scope?: string; error?: string } | null;
   if (!response.ok || !data?.refresh_token) {
     throw new Error(data?.error || "Google did not return a refresh token.");
   }
+  const scope = (data.scope || "").slice(0, 500);
   await setSetting(SETTING_REFRESH, data.refresh_token);
+  await setSetting(SETTING_SCOPE, scope);
   await setSetting(SETTING_STATE, "");
+  return scope.includes("https://www.googleapis.com/auth/gmail.send");
 }
 
 async function accessToken() {
@@ -183,4 +194,38 @@ export async function pullGmail(): Promise<GmailPull> {
     });
   }
   return { connected: true, messages };
+}
+
+function headerLine(value: string) {
+  return value.replace(/[\r\n]+/g, " ").trim();
+}
+
+export async function sendGmailMessage(input: { to: string; subject: string; text: string }) {
+  const to = headerLine(input.to);
+  const subject = headerLine(input.subject).slice(0, 300) || "(no subject)";
+  const text = input.text.replace(/\r\n/g, "\n").slice(0, 8000);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw new Error("That address cannot be used.");
+  if (!(await gmailCanSend())) {
+    throw new Error("Open the connect link and allow sending. The current approval is read-only.");
+  }
+  const token = await accessToken();
+  const mime = [
+    `To: ${to}`,
+    `Subject: ${subject}`,
+    "MIME-Version: 1.0",
+    "Content-Type: text/plain; charset=utf-8",
+    "",
+    text,
+  ].join("\r\n");
+  const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ raw: Buffer.from(mime).toString("base64url") }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(10000),
+  });
+  if (response.status === 401 || response.status === 403) {
+    throw new Error("Gmail refused the send. Open the connect link and allow sending.");
+  }
+  if (!response.ok) throw new Error(`Gmail send failed (${response.status}).`);
 }

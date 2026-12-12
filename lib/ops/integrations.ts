@@ -1,4 +1,4 @@
-import { gmailConnected } from "@/lib/ops/gmail";
+import { gmailCanSend, gmailConnected } from "@/lib/ops/gmail";
 import { soundchartsConfigured } from "@/lib/soundcharts";
 
 export type Integration = {
@@ -14,7 +14,7 @@ function on(name: string) {
 }
 
 export async function integrations(link?: { origin: string; n8nReady: boolean }): Promise<Integration[]> {
-  const gmail = await gmailConnected();
+  const [gmail, canSend] = await Promise.all([gmailConnected(), gmailCanSend()]);
   return [
     {
       id: "database",
@@ -30,13 +30,13 @@ export async function integrations(link?: { origin: string; n8nReady: boolean })
     {
       id: "gmail",
       name: "Gmail",
-      state: gmail ? "Connected" : "Needs a refresh token",
-      uses: "Read the inbox, file inquiries, and hold drafts on this desk.",
+      state: !gmail ? "Needs a refresh token" : canSend ? "Can send after approval" : "Read only",
+      uses: "Read the inbox, file inquiries, and send a draft after you approve it.",
       setup: [
         "The Google client is a personal web client for fofrecordlabel@gmail.com.",
         "Its redirect URI is https://fofrecordssystem.netlify.app/api/ops/gmail/callback.",
-        "The connect link asks only for the gmail.readonly scope.",
-        "The three-hour cycle reads the inbox after that approval. Approving a draft keeps it here. This desk has no send call.",
+        "The connect link asks to read the inbox and to send mail you approve.",
+        "The three-hour cycle only reads. A draft goes out from the Email page after you approve it. Webhooks still cannot send.",
       ],
     },
     {

@@ -15,16 +15,22 @@ function page(title: string, detail: string) {
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const error = url.searchParams.get("error");
-  if (error) return page("Gmail was not connected", "Google declined the inbox read. Open the connect link again and choose Allow.");
+  if (error) return page("Gmail was not connected", "Google declined the request. Open the connect link again and choose Allow.");
   const code = url.searchParams.get("code")?.trim() || "";
   const state = url.searchParams.get("state")?.trim() || "";
   if (!code || !state) return page("Gmail was not connected", "Google did not return a code. Open the connect link again.");
+  let canSend = false;
   try {
-    await finishGmailConnect(code, state);
+    canSend = await finishGmailConnect(code, state);
   } catch (caught) {
     console.error(caught);
     const message = caught instanceof Error ? caught.message : "Gmail connect failed.";
     return page("Gmail was not connected", message.slice(0, 180));
   }
-  return page("Gmail is connected", "The desk can read the inbox. Drafts stay on the desk, and nothing is sent. You can close this tab.");
+  return page(
+    "Gmail is connected",
+    canSend
+      ? "The desk can read the inbox. A draft is sent only after you approve it on the Email page. You can close this tab."
+      : "The desk can read the inbox. Sending was not allowed. Open the connect link again and allow sending."
+  );
 }

@@ -43,7 +43,7 @@ export default async function OpsHome({ searchParams }: { searchParams: Promise<
       <PageHeader
         kicker="Operations"
         title="Command"
-        lede="Six agents run the reading, sorting, and reporting. Anything that sends, pays, signs, deletes, or changes a domain waits for you."
+        lede="Six agents run the reading, sorting, and reporting. Mail goes out only after you approve a draft. Payments, signatures, deletes, and domain changes stay stopped."
       >
         <form action={runAutomaticWork}>
           <button className="btn primary" type="submit">

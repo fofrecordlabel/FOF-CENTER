@@ -17,7 +17,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
       <PageHeader
         kicker="Approvals"
         title="Decisions"
-        lede="Yellow items can be approved or declined. Red items stay restricted. Approving a draft, an invoice, or a site note does not send mail, pay anyone, or change DNS."
+        lede="Yellow items can be approved or declined. Red items stay restricted. A draft is sent from the Email page after you approve it. An invoice or a site note does not pay anyone or change DNS."
       />
       <Banner message={error} />
       <section className="section stack">

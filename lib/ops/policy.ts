@@ -73,7 +73,7 @@ export function eventDisposition(type: string): "accept" | "block" | "reject" {
 export function handlerLabel(handler: string) {
   switch (handler) {
     case "approve_draft":
-      return "Approve a draft";
+      return "Approve and send a draft";
     case "record_invoice":
       return "Record an invoice";
     case "save_contact":
