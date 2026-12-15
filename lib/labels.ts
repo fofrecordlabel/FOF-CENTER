@@ -160,6 +160,7 @@ export const LOG_KINDS: Choice[] = [
   { value: "promo", label: "Promo" },
   { value: "blog", label: "Blog" },
   { value: "playlist", label: "Playlist" },
+  { value: "mail", label: "Update" },
 ];
 
 export const SPLIT_ROLES: Choice[] = [

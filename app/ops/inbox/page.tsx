@@ -1,5 +1,5 @@
 import { approveDraft, dismissMessage, pasteOpsMessage, recategorizeMessage } from "@/lib/ops/actions";
-import { gmailCanSend, gmailConnected } from "@/lib/ops/gmail";
+import { gmailCanSend, gmailClientReady, gmailConnected } from "@/lib/ops/gmail";
 import { listMessages } from "@/lib/ops/store";
 import { MESSAGE_CATEGORIES } from "@/lib/ops/types";
 import { Banner, PageHeader, Pill } from "@/components/ui";
@@ -9,7 +9,7 @@ export const metadata = { title: "Email" };
 
 export default async function InboxPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
-  const [messages, gmailOn, canSend] = await Promise.all([listMessages(), gmailConnected(), gmailCanSend()]);
+  const [messages, gmailOn, canSend, clientReady] = await Promise.all([listMessages(), gmailConnected(), gmailCanSend(), gmailClientReady()]);
   const open = messages.filter((message) => message.status !== "dismissed");
   return (
     <>
@@ -23,7 +23,13 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
               ? "Gmail can read the inbox. Allow sending before a draft can go out."
               : "Paste a message, or connect Gmail. A draft is sent only after you approve it."
         }
-      />
+      >
+        {gmailOn || !clientReady ? null : (
+          <a className="btn primary" href="/api/ops/gmail/start">
+            Connect Gmail
+          </a>
+        )}
+      </PageHeader>
       <Banner message={error} />
 
       <section className="card stack section">

@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { logActivity } from "@/lib/db";
 import { runCycle } from "@/lib/ops/engine";
 import { gmailCanSend, sendGmailMessage } from "@/lib/ops/gmail";
+import { saveGrokKey as storeGrokKey } from "@/lib/ops/grok";
+import { fileGmailUpdates } from "@/lib/ops/mail-updates";
 import { fileOpportunity, ingestMessage } from "@/lib/ops/ingest";
 import {
   actionItems,
@@ -486,4 +488,42 @@ export async function queueFollowUp(formData: FormData) {
     sourceKey: `follow-approval:${id}:${currentDeskDay()}`,
   });
   done("/ops/approvals");
+}
+
+export async function saveGrokKey(formData: FormData) {
+  const next = safePath(str(formData, "next"), "/");
+  if (formData.get("clear") === "1") {
+    await storeGrokKey("");
+    revalidatePath("/");
+    done(next);
+  }
+  const key = str(formData, "key", 200);
+  if (!key || key.length < 20 || /\s/.test(key)) fail(next, "Paste the full Grok API key.");
+  await storeGrokKey(key);
+  revalidatePath("/");
+  done(next);
+}
+
+export async function pullMailUpdates(formData: FormData) {
+  const next = safePath(str(formData, "next"), "/");
+  let result: Awaited<ReturnType<typeof fileGmailUpdates>>;
+  try {
+    result = await fileGmailUpdates();
+  } catch (error) {
+    console.error(error);
+    const message = error instanceof Error ? error.message : "The pull failed.";
+    fail(next, message.slice(0, 180));
+  }
+  if (!result.connected) fail(next, "Connect Gmail, then pull updates.");
+  await logEvent({
+    agentId: "ag_email",
+    lane: "green",
+    level: "info",
+    message: result.added ? `${result.added} updates filed on the desk.` : "No new mail updates.",
+    detail: result.note || (result.grok ? "Grok wrote the lines." : "Lines use the subject until a Grok key is saved."),
+    sourceKey: `mail-updates:${currentDeskDay()}:${result.added}`,
+  });
+  revalidatePath("/");
+  revalidatePath("/log");
+  done(next);
 }

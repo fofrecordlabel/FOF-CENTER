@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createLog, createTodo, markLogDone, markPostSlot } from "@/lib/actions";
 import { ChecklistLine, ReleaseChoice, ReleaseField } from "@/components/Checklist";
+import { ChecklistScope, ChecklistSizer } from "@/components/ChecklistSize";
 import { SubmitButton } from "@/components/controls";
 import { Field, ProgressMeter } from "@/components/ui";
 import { dayStats, reminderMinutes, sortTasks } from "@/lib/checklist";
@@ -88,15 +89,19 @@ export function DailyTodos({ todos, releases }: { todos: Todo[]; releases: Relea
   const earlier = todos.filter((todo) => todo.done === 0 && todo.todo_date < day).length;
   const stats = dayStats(lines);
   return (
+    <ChecklistScope>
     <section className="card stack" id="checklist">
       <div className="section-head">
         <div>
           <p className="kicker">Today</p>
           <h2>Checklist</h2>
         </div>
-        <Link href="/checklist" className="meta">
-          All days
-        </Link>
+        <div className="actions">
+          <ChecklistSizer />
+          <Link href="/checklist" className="meta">
+            All days
+          </Link>
+        </div>
       </div>
       <ProgressMeter done={stats.done} total={stats.total} />
       {lines.length === 0 ? <p className="meta">Today’s list appears here as soon as the desk opens.</p> : null}
@@ -108,7 +113,7 @@ export function DailyTodos({ todos, releases }: { todos: Todo[]; releases: Relea
           <Link href="/checklist">{earlier} still open from earlier days</Link>
         </p>
       ) : null}
-      <form action={createTodo} className="form-grid compact-form">
+      <form action={createTodo} className="form-grid compact-form checklist-add">
         <input type="hidden" name="next" value="/" />
         <input type="hidden" name="todo_date" value={day} />
         <Field label="Add a line" wide>
@@ -124,5 +129,6 @@ export function DailyTodos({ todos, releases }: { todos: Todo[]; releases: Relea
         </div>
       </form>
     </section>
+    </ChecklistScope>
   );
 }

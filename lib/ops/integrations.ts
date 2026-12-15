@@ -1,4 +1,5 @@
 import { gmailCanSend, gmailConnected } from "@/lib/ops/gmail";
+import { grokConnected } from "@/lib/ops/grok";
 import { soundchartsConfigured } from "@/lib/soundcharts";
 
 export type Integration = {
@@ -14,7 +15,7 @@ function on(name: string) {
 }
 
 export async function integrations(link?: { origin: string; n8nReady: boolean }): Promise<Integration[]> {
-  const [gmail, canSend] = await Promise.all([gmailConnected(), gmailCanSend()]);
+  const [gmail, canSend, grok] = await Promise.all([gmailConnected(), gmailCanSend(), grokConnected()]);
   return [
     {
       id: "database",
@@ -37,6 +38,17 @@ export async function integrations(link?: { origin: string; n8nReady: boolean })
         "Its redirect URI is https://fofrecordssystem.netlify.app/api/ops/gmail/callback.",
         "The connect link asks to read the inbox and to send mail you approve.",
         "The three-hour cycle only reads. A draft goes out from the Email page after you approve it. Webhooks still cannot send.",
+      ],
+    },
+    {
+      id: "grok",
+      name: "Grok",
+      state: grok ? "Key saved" : "Key needed",
+      uses: "Reads new Gmail and writes a short update on the desk. Mail still goes out only after you approve a draft.",
+      setup: [
+        "Save the key on the desk under Updates. It stays in the desk settings and is not shown again.",
+        "XAI_API_KEY on the host is used when it is already set.",
+        "Pull updates on the desk, or wait for the mail check. Each message is filed once.",
       ],
     },
     {

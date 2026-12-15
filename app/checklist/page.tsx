@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { archiveTemplate, createTodo, restoreTemplate, updateTemplate } from "@/lib/actions";
 import { ChecklistLine, ReleaseField } from "@/components/Checklist";
+import { ChecklistScope, ChecklistSizer } from "@/components/ChecklistSize";
 import { ConfirmSubmit, SubmitButton } from "@/components/controls";
 import { Banner, Field, PageHeader, ProgressMeter } from "@/components/ui";
 import { checklistStats, dayStats, prettyReminder, sortTasks } from "@/lib/checklist";
@@ -24,12 +25,13 @@ export default async function ChecklistPage({ searchParams }: { searchParams: Pr
   const archived = templates.filter((template) => Number(template.archived) === 1);
 
   return (
-    <>
+    <ChecklistScope>
       <PageHeader
         kicker="Daily"
         title="Checklist"
         lede="The seven daily tasks start open again at midnight Eastern. Checking one saves the time, and every earlier day stays on the record."
       >
+        <ChecklistSizer />
         <Link className="btn" href="/checklist/activity">
           Activity log
         </Link>
@@ -106,7 +108,7 @@ export default async function ChecklistPage({ searchParams }: { searchParams: Pr
 
       <section className="card stack">
         <h2>Add a task</h2>
-        <form action={createTodo} className="form-grid compact-form">
+        <form action={createTodo} className="form-grid compact-form checklist-add">
           <input type="hidden" name="next" value="/checklist" />
           <Field label="Day">
             <input name="todo_date" type="date" required defaultValue={day} />
@@ -228,7 +230,7 @@ export default async function ChecklistPage({ searchParams }: { searchParams: Pr
           })}
         </section>
       ) : null}
-    </>
+    </ChecklistScope>
   );
 }
 

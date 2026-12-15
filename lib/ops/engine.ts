@@ -1,4 +1,5 @@
 import { pullGmail } from "@/lib/ops/gmail";
+import { fileGmailUpdates } from "@/lib/ops/mail-updates";
 import { ingestMessage } from "@/lib/ops/ingest";
 import { isGreenJob } from "@/lib/ops/policy";
 import { checkAllSites } from "@/lib/ops/monitor";
@@ -43,7 +44,9 @@ async function runJob(job: string) {
       if (saved.created) filed += 1;
       else duplicates += 1;
     }
-    return `Filed ${filed}. Skipped ${duplicates} already on file.`;
+    const updates = await fileGmailUpdates(pulled);
+    const grok = updates.grok ? "Grok wrote the desk lines." : "Desk lines use the subject until a Grok key is saved.";
+    return `Filed ${filed}. Skipped ${duplicates} already on file. ${updates.added} updates on the desk. ${grok}`;
   }
   if (job === "music.report") {
     const day = currentDeskDay();
