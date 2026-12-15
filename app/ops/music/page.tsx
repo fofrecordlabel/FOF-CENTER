@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { IsrcCode } from "@/components/IsrcPlate";
 import { PageHeader } from "@/components/ui";
-import { compact, formatIsrc, money, prettyDate } from "@/lib/format";
+import { compact, money, prettyDate } from "@/lib/format";
+import { shownCodes } from "@/lib/isrc-catalog";
 import { collectMusic, formatMusicReport } from "@/lib/ops/reports";
 import { latestReport } from "@/lib/ops/store";
 import { soundchartsConfigured } from "@/lib/soundcharts";
@@ -18,6 +20,9 @@ export default async function MusicOpsPage() {
         title="Catalog watch"
         lede="Listeners, ISRC codes, original dates, royalties, and takedowns come from the catalog already on the desk."
       >
+        <Link className="btn" href="/isrc">
+          ISRC codes
+        </Link>
         <Link className="btn" href="/catalog">
           Catalog
         </Link>
@@ -75,7 +80,9 @@ export default async function MusicOpsPage() {
                   <tr key={track.id}>
                     <td data-label="Track">{track.title}</td>
                     <td data-label="Artist">{track.artist_name}</td>
-                    <td data-label="ISRC">{formatIsrc(track.isrc)}</td>
+                    <td data-label="ISRC">
+                      <IsrcCode {...shownCodes(track.title, track.isrc)} />
+                    </td>
                   </tr>
                 ))}
               </tbody>

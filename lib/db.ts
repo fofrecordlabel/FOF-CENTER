@@ -2,7 +2,8 @@ import { BIGDEUCE_LOGO } from "./brand";
 import { DEFAULT_TASKS } from "./checklist";
 import { addDays, today } from "./format";
 import { isRoster, labelFor, PIPELINE_STAGES, ROSTER_STAGES, STAGES } from "./labels";
-import { query } from "./pg";
+import { compactIsrc, matchIsrc } from "./isrc-catalog";
+import { query, readingHeld } from "./pg";
 import { SEED_ARTIST_IDS, SEED_PERSON_IDS } from "./seed";
 import { exec, insert, removeRow, uid, updateRow, type SqlValue } from "./sql";
 import type {
@@ -47,7 +48,35 @@ function ready() {
       throw error;
     });
   }
-  return deskReady;
+  return deskReady.then(() => fileCatalogIsrcs());
+}
+
+let isrcFiled = false;
+
+async function fileCatalogIsrcs() {
+  if (isrcFiled) return;
+  if (!process.env.DATABASE_URL && process.env.NODE_ENV !== "production") {
+    isrcFiled = true;
+    return;
+  }
+  try {
+    const rows = await query<{ id: string; title: string; isrc: string | null }>("SELECT id, title, isrc FROM tracks");
+    if (readingHeld()) return;
+    for (const row of rows) {
+      const entry = matchIsrc(row.title);
+      if (!entry) continue;
+      const current = compactIsrc(row.isrc);
+      const primary = compactIsrc(entry.isrc);
+      const also = compactIsrc(entry.also);
+      if (current === primary || (also && current === also)) continue;
+      await query("UPDATE tracks SET isrc = ? WHERE id = ?", [primary, row.id]);
+    }
+    isrcFiled = true;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (/did not save|DATABASE_URL is not set/i.test(message)) return;
+    throw error;
+  }
 }
 
 async function ensureDesk() {

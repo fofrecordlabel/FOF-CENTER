@@ -17,7 +17,9 @@ import {
   updateInfluencer,
   updateTrack,
 } from "@/lib/actions";
-import { dollarsInput, durationInput, formatIsrc } from "@/lib/format";
+import { IsrcCode } from "@/components/IsrcPlate";
+import { dollarsInput, durationInput } from "@/lib/format";
+import { shownCodes } from "@/lib/isrc-catalog";
 import { CONTACT_KINDS, DEAL_STATUSES, DEAL_TYPES, DISTRIBUTORS, INFLUENCER_STATUSES, PLATFORMS, PROJECT_KINDS, PROJECT_STATUSES, RELEASE_STATUSES, RELEASE_TYPES, ROLES, ROYALTY_SOURCES, labelFor } from "@/lib/labels";
 import type { Choice } from "@/lib/labels";
 import type { Contract, Influencer, Note, Person, Project, Release, Track } from "@/lib/types";
@@ -264,14 +266,14 @@ export function TrackForm({
       </Field>
       {track?.isrc?.trim() ? (
         <Field label="ISRC" hint="Sealed on this master. Saves never change or clear it." wide>
-          <p className="isrc-filed" title="Existing ISRC is preserved exactly as filed.">
+          <div className="isrc-filed" title="Existing ISRC is preserved exactly as filed.">
             <span className="isrc-mark">Filed</span>
-            <span className="isrc-code">{formatIsrc(track.isrc)}</span>
-          </p>
+            <IsrcCode {...shownCodes(track.title, track.isrc)} />
+          </div>
         </Field>
       ) : (
-        <Field label="ISRC" hint="12 characters for this recording. Example: US-FOF-26-00001.">
-          <input name="isrc" placeholder="US-FOF-26-00001" className="mono-text" autoComplete="off" spellCheck={false} />
+        <Field label="ISRC" hint="12 characters for this recording. Example: QZ-Z7S-24-03019.">
+          <input name="isrc" placeholder="QZ-Z7S-24-03019" className="mono-text" autoComplete="off" spellCheck={false} />
         </Field>
       )}
       <Field label="Master owner">

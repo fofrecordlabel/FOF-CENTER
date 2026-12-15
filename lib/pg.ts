@@ -62,6 +62,10 @@ function toPg(query: string) {
 
 let downUntil = 0;
 
+export function readingHeld() {
+  return (!process.env.DATABASE_URL && process.env.NODE_ENV !== "production") || Date.now() < downUntil;
+}
+
 function errorCode(error: unknown) {
   if (!error || typeof error !== "object" || !("code" in error)) return "";
   return String(error.code);
@@ -94,6 +98,7 @@ function reading(statement: string) {
 }
 
 export async function query<T>(statement: string, args: SqlValue[] = []): Promise<T[]> {
+  if (!process.env.DATABASE_URL && process.env.NODE_ENV !== "production") return fromHeld<T>(statement, args);
   if (Date.now() < downUntil) return fromHeld<T>(statement, args);
   const run = async () => {
     const sql = getSql();
