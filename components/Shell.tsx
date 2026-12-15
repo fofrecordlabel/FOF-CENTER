@@ -117,6 +117,7 @@ const GROUPS = [
       { href: "/releases", label: "Releases" },
       { href: "/streaming", label: "Streaming" },
       { href: "/catalog", label: "Catalog" },
+      { href: "/isrc", label: "ISRC codes" },
       { href: "/art", label: "Cover Art" },
       { href: "/roster", label: "Roster" },
       { href: "/pipeline", label: "A&R Pipeline" },

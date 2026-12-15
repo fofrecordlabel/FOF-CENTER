@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { DEFAULT_TASKS } from "./checklist";
 import { today } from "./format";
+import { isrcForTitle } from "./isrc-catalog";
 import type { SqlValue } from "./sql";
 
 const NOW = "2026-11-08T15:00:00.000Z";
@@ -16,6 +17,7 @@ type Song = {
   bmi: number;
   publishing: string;
   note: string;
+  isrc: string | null;
 };
 
 const SONGS: Song[] = [
@@ -95,7 +97,7 @@ function song(
   publishing: string,
   note: string
 ): Song {
-  return { title, releaseId, trackId, status, distributor, date, bmi, publishing, note };
+  return { title, releaseId, trackId, status, distributor, date, bmi, publishing, note, isrc: isrcForTitle(title) };
 }
 
 let held: DatabaseSync | null = null;
@@ -204,13 +206,13 @@ function openHeld() {
   );
   const track = db.prepare(
     `INSERT INTO tracks (
-      id, release_id, artist_id, title, track_number, explicit, writers, writer_ipis, master_owner, publishing,
+      id, release_id, artist_id, title, isrc, track_number, explicit, writers, writer_ipis, master_owner, publishing,
       notes, bmi, mlc, soundexchange, created_at
-    ) VALUES (?, ?, ?, ?, 1, 1, 'NOAH MCBRIDE', 'NOAH MCBRIDE 01285250159', 'FOF Records', ?, ?, ?, 0, 0, ?)`
+    ) VALUES (?, ?, ?, ?, ?, 1, 1, 'NOAH MCBRIDE', 'NOAH MCBRIDE 01285250159', 'FOF Records', ?, ?, ?, 0, 0, ?)`
   );
   for (const item of SONGS) {
     release.run(item.releaseId, ARTIST, item.title, item.status, item.date, item.distributor, item.note, NOW);
-    track.run(item.trackId, item.releaseId, ARTIST, item.title, item.publishing, item.note, item.bmi, NOW);
+    track.run(item.trackId, item.releaseId, ARTIST, item.title, item.isrc, item.publishing, item.note, item.bmi, NOW);
   }
   const cover = db.prepare("UPDATE releases SET cover_url = ? WHERE title = ?");
   const audio = db.prepare("UPDATE tracks SET audio_url = ? WHERE title = ?");

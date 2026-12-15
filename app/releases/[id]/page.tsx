@@ -6,9 +6,11 @@ import { ConfirmSubmit } from "@/components/controls";
 import { ReleaseForm, TrackForm } from "@/components/RecordForms";
 import { DistributorPick, ReleaseStatus } from "@/components/ReleaseMarks";
 import { CoverUpload, MasterAdd, MasterAudio } from "@/components/SongMedia";
+import { IsrcCode } from "@/components/IsrcPlate";
 import { Banner, Mono, PageHeader, ReleaseDates } from "@/components/ui";
 import { getRelease, listTodos, listTracksForRelease } from "@/lib/db";
-import { duration, formatIsrc, money } from "@/lib/format";
+import { duration, money } from "@/lib/format";
+import { shownCodes } from "@/lib/isrc-catalog";
 import { RELEASE_TYPES, labelFor, statusTone } from "@/lib/labels";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
@@ -65,8 +67,9 @@ export default async function ReleasePage({
             <div className="track">
               <strong>{track.track_number ? `${track.track_number}. ` : ""}{track.title}</strong>
               <span className="meta">{duration(track.duration_sec)}{track.explicit ? " · E" : ""}</span>
+              <IsrcCode {...shownCodes(track.title, track.isrc)} />
               <p className="sub">
-                {[track.isrc ? `ISRC ${formatIsrc(track.isrc)}` : "ISRC needed", track.writer_ipis ? `IPI ${track.writer_ipis}` : "IPI needed", track.writers ? `W ${track.writers}` : "", track.producers ? `P ${track.producers}` : "", track.master_owner, track.publishing].filter(Boolean).join(" · ")}
+                {[track.writer_ipis ? `IPI ${track.writer_ipis}` : "IPI needed", track.writers ? `W ${track.writers}` : "", track.producers ? `P ${track.producers}` : "", track.master_owner, track.publishing].filter(Boolean).join(" · ")}
               </p>
             </div>
             <MasterAudio trackId={track.id} src={track.audio_url} />

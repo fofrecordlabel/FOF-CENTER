@@ -5,10 +5,12 @@ import { CampaignBlock, DeliveryChecks, SplitList } from "@/components/ReleaseOp
 import { DistributorPick, ReleaseStatus } from "@/components/ReleaseMarks";
 import { CoverUpload, MasterAdd, MasterAudio } from "@/components/SongMedia";
 import { RegistrationMarks, TakedownControls } from "@/components/TrackOps";
+import { IsrcCode } from "@/components/IsrcPlate";
 import { RoyaltyForm, TrackForm } from "@/components/RecordForms";
 import { Balance, Banner, Mono, PageHeader, ReleaseDates } from "@/components/ui";
 import { listArtists, listBookings, listCampaigns, listInfluencers, listReleaseViews, listRoyaltyViews, listSplits, listTakedowns, listTrackViews, rosterRows } from "@/lib/db";
-import { duration, formatIsrc, initials, money, prettyDate } from "@/lib/format";
+import { duration, initials, money, prettyDate } from "@/lib/format";
+import { shownCodes } from "@/lib/isrc-catalog";
 import { RELEASE_TYPES, ROYALTY_SOURCES, STORES, labelFor, sheetClass } from "@/lib/labels";
 
 export const metadata = { title: "Catalog" };
@@ -39,6 +41,9 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
       >
         <Link className="btn" href="/art">
           Make a cover
+        </Link>
+        <Link className="btn" href="/isrc">
+          ISRC codes
         </Link>
         <Link className="btn primary" href="/releases">
           Add a release
@@ -154,9 +159,8 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
                           {track.title}
                           {track.explicit ? <span className="meta"> · Explicit</span> : null}
                         </strong>
+                        <IsrcCode {...shownCodes(track.title, track.isrc)} />
                         <p className="meta">
-                          {track.isrc ? `ISRC ${formatIsrc(track.isrc)}` : "ISRC needed"}
-                          {" · "}
                           {track.writer_ipis ? `IPI ${track.writer_ipis}` : "IPI needed"}
                           {" · "}
                           {duration(track.duration_sec)}
@@ -232,8 +236,9 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
             <div className={track.audio_url ? "master-line" : "master-line missing"} id={`trk-${track.id}`} key={track.id}>
               <div>
                 <strong>{track.title}</strong>
+                <IsrcCode {...shownCodes(track.title, track.isrc)} />
                 <p className="meta">
-                  {track.artist_name} · {track.isrc ? `ISRC ${formatIsrc(track.isrc)}` : "ISRC needed"} · {track.writer_ipis ? `IPI ${track.writer_ipis}` : "IPI needed"}
+                  {track.artist_name} · {track.writer_ipis ? `IPI ${track.writer_ipis}` : "IPI needed"}
                 </p>
                 <RegistrationMarks track={track} />
                 <TakedownControls trackId={track.id} rows={takedowns.filter((row) => row.track_id === track.id)} />

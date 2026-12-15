@@ -6,7 +6,9 @@ import { ListenerBoard, type ChartMark } from "@/components/ListenerBoard";
 import { DistributorPick, ReleaseStatus } from "@/components/ReleaseMarks";
 import { CoverUpload, MasterAdd, MasterAudio } from "@/components/SongMedia";
 import { Balance, BudgetBar, Mono, Pill, ReleaseDates } from "@/components/ui";
-import { ago, compact, duration, formatIsrc, money, prettyDate, rate, socialUrl, term } from "@/lib/format";
+import { IsrcCode } from "@/components/IsrcPlate";
+import { ago, compact, duration, money, prettyDate, rate, socialUrl, term } from "@/lib/format";
+import { shownCodes } from "@/lib/isrc-catalog";
 import { DEAL_STATUSES, DEAL_TYPES, PRIORITIES, PROJECT_KINDS, PROJECT_STATUSES, RELEASE_TYPES, ROLES, ROYALTY_SOURCES, STAGES, isRoster, labelFor, priorityTone, stageTone, statusTone } from "@/lib/labels";
 import { soundchartsConfigured, spotifyArtistId } from "@/lib/soundcharts";
 import type { Dossier, ListenerLog } from "@/lib/types";
@@ -205,8 +207,9 @@ export function DossierView({ file, listeners = [], marks = [] }: { file: Dossie
                   {track.title}
                 </strong>
                 <span className="meta">{duration(track.duration_sec)}</span>
+                <IsrcCode {...shownCodes(track.title, track.isrc)} />
                 <p className="sub">
-                  {[track.isrc ? `ISRC ${formatIsrc(track.isrc)}` : "ISRC needed", track.writer_ipis ? `IPI ${track.writer_ipis}` : "IPI needed", track.writers ? `W ${track.writers}` : "", track.producers ? `P ${track.producers}` : "", track.master_owner, track.publishing]
+                  {[track.writer_ipis ? `IPI ${track.writer_ipis}` : "IPI needed", track.writers ? `W ${track.writers}` : "", track.producers ? `P ${track.producers}` : "", track.master_owner, track.publishing]
                     .filter(Boolean)
                     .join(" · ")}
                   {track.explicit ? " · Explicit" : ""}
