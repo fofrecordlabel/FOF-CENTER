@@ -2,6 +2,7 @@ import Link from "next/link";
 import { clearSampleDesk } from "@/lib/actions";
 import { ConfirmSubmit } from "@/components/controls";
 import { DailyTodos, PostNotifications } from "@/components/DeskToday";
+import { UpdateDesk } from "@/components/UpdateDesk";
 import { ListenerBoard, type ChartMark } from "@/components/ListenerBoard";
 import { QuickLinks } from "@/components/QuickLinks";
 import { Balance, Banner, Mono, PageHeader, Pill } from "@/components/ui";
@@ -145,6 +146,7 @@ export default async function DeskPage({ searchParams }: { searchParams: Promise
 
       <section className="section stack" id="today">
         <PostNotifications posts={duePosts} posted={[...postedSlots]} />
+        <UpdateDesk />
         <DailyTodos todos={todos} releases={releases} />
       </section>
 

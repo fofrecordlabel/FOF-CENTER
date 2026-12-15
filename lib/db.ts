@@ -226,6 +226,10 @@ export async function listPostChecks(day: string) {
   );
 }
 
+export async function findLogByLink(link: string) {
+  return await one<{ id: string }>("SELECT id FROM logs WHERE link = ?", link);
+}
+
 export async function listLogs() {
   return await many<LogView>(
     `SELECT logs.*, artists.name AS artist_name
